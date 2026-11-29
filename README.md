@@ -1,10 +1,11 @@
 # MORL Traffic-Light Control
 
-Multi-objective traffic-light control with SUMO and Pareto-Conditioned Networks
-(PCN) from MORL-Baselines. PCN consumes the environment's continuous observation
-and chooses among discrete catalogue-phase actions plus a SUMO-actuated action.
-The extra action changes the policy output size; existing checkpoints trained
-with only catalogue-phase actions must be retrained before comparison.
+Multi-objective traffic-light control with SUMO and MORL-Baselines. The current
+training adapters support Pareto-Conditioned Networks (PCN), Lorenz-Conditioned
+Networks (LCN), and Envelope, all of which accept this environment's continuous
+observations and discrete actions.
+The action space includes an extra SUMO-actuated action; older checkpoints
+trained without it must be retrained before comparison.
 
 ## Setup
 
@@ -32,18 +33,42 @@ Train against the catalogue:
 
 ```bash
 python3 train_morl.py \
+  --algorithm pcn \
   --traffic-light-id R3C2_C \
   --model-name PCN_catalogue_run \
   --num-seconds 3600 \
   --reward-components co2 throughput average_speed
 ```
 
-Training rollouts use a linearly decaying epsilon schedule (defaults: 0.2 to
-0.02 over `--total-timesteps`). When epsilon exploration selects an action,
-75% of selections delegate one actuated green interval to SUMO and 25% choose a
-random catalogue phase. SUMO's actuated program extends greens based on detector
-gaps; it follows the catalogue's cyclic phase order and does not guarantee
-selecting the globally longest-waiting queue. The mix and epsilon schedule are
+Select Envelope with `--algorithm envelope`. It uses the same environment,
+rewards, seeds, and output format while taking objective weights at evaluation:
+
+```bash
+python3 train_morl.py \
+  --algorithm envelope \
+  --traffic-light-id R3C2_C \
+  --model-name Envelope_catalogue_run \
+  --num-seconds 3600 \
+  --reward-components co2 throughput average_speed
+```
+
+By default, Envelope evaluation uses equal objective weights. Set
+`--evaluation-weights` to a non-negative weight per selected objective to choose
+a different preference.
+
+Select LCN with `--algorithm lcn`. It uses the PCN-style desired-return and
+horizon interface. `--lcn-distance-ref` accepts `nondominated` (the default) or
+`lambda_lorenz`; the latter requires `--lcn-lambda` between 0 and 1.
+`--lcn-cd-threshold` controls its crowding-distance threshold.
+
+PCN rollouts use the linearly decaying epsilon schedule (defaults: 0.2 to 0.02
+over `--total-timesteps`); Envelope uses its native epsilon-greedy exploration.
+LCN uses its native stochastic policy after its random replay warm-up.
+When an algorithm samples a random exploratory action, 75% of selections delegate
+one actuated green interval to SUMO and 25% choose a random catalogue phase.
+SUMO's actuated program extends greens based on detector gaps; it follows the
+catalogue's cyclic phase order and does not guarantee selecting the globally
+longest-waiting queue. The exploration mix and algorithm's epsilon schedule are
 configurable and logged with each result.
 
 Choose any non-empty ordered subset of these reward objectives with
@@ -68,15 +93,16 @@ catalogue assets. Set `--no-random-traffic --route-file path/to/routes.rou.xml`
 to use fixed routes.
 
 Training saves the model under `weights/` and its configuration and evaluation
-returns under `runs/YYYY-MM-DD/`, using the UTC date. The result JSON records the
-environment setup, reward configuration, PCN optimizer/model settings, replay
-and evaluation settings, exploration schedule, and observed exploration-action
-counts. Important tunables include `--learning-rate`, `--gamma`, `--batch-size`,
-`--hidden-dim`, `--model-updates`, `--max-buffer-size`, `--num-points-pf`,
-`--num-eval-weights-for-eval`, `--epsilon-start`, `--epsilon-end`,
-`--epsilon-decay-steps`, and `--actuated-exploration-probability`. This records
-configurations for comparison; it does not yet run automated hyperparameter
-search.
+returns under `runs/YYYY-MM-DD/`, using the UTC date. Result metadata includes
+the algorithm name, shared environment settings, and adapter-specific training
+parameters. Common tunables include `--learning-rate`, `--gamma`,
+`--batch-size`, `--hidden-dim`, and the epsilon schedule. PCN also uses
+`--model-updates`, `--max-buffer-size`, and `--num-points-pf`; Envelope uses
+`--buffer-size` and `--learning-starts`; LCN uses the PCN replay settings plus
+its three `--lcn-*` options. This records configurations for
+comparison; it does not run automated hyperparameter search.
+If `--model-name` is omitted, the checkpoint and result use an algorithm-based
+name such as `PCN_model`, `LCN_model`, or `ENVELOPE_model`.
 
 ## Evaluate and plot
 
@@ -84,11 +110,14 @@ Compare a trained catalogue policy against the network's native fixed-time
 program using matched traffic seeds:
 
 ```bash
-python3 compare_morl.py runs/YYYY-MM-DD/PCN_catalogue_run_results.json \
+python3 compare_morl.py runs/YYYY-MM-DD/Envelope_catalogue_run_results.json \
   --episodes 20 \
   --seed 100 \
   --num-seconds 900
 ```
+
+For Envelope, pass `--weights` to evaluate a different preference than the
+training result's default evaluation weights.
 
 Plot saved MORL results without rerunning SUMO:
 
@@ -99,6 +128,8 @@ python3 plot_morl.py runs/YYYY-MM-DD/PCN_catalogue_run_results.json
 Plots are written to `plots/`. Pass multiple result files to compare runs that
 use the same ordered objectives. `plot_morl.py --state-trace` can plot the
 per-second signal-state trace produced by `compare_morl.py`.
+Pass multiple same-seed trace files after `--state-trace` to plot multiple
+learned policies and their shared native SUMO baseline together.
 
 Replace `YYYY-MM-DD` in those commands with the UTC date folder created by the
 training run.
@@ -126,9 +157,16 @@ docker run --rm -it -v "$(pwd)":/app -w /app traffic-rl-morl \
 
 ## Project files
 
-- `train_morl.py` — PCN training entry point and exploration schedule
+- `train_morl.py` — MORL training entry point and adapter selection
+- `morl_adapters.py` — algorithm adapter registry and PCN/LCN/Envelope integrations
 - `compare_morl.py` — matched-seed policy evaluation
 - `plot_morl.py` — MORL results and state-trace plots
 - `gym_envs/envs/morl_env.py` — catalogue-file MORL environment
 - `gym_envs/envs/traffic_lights_parser.py` — catalogue parsing and validation
 - `tests/` — MORL environment, trainer, comparison, and plotting tests
+
+To add another compatible algorithm, implement `MORLAdapter` in
+`morl_adapters.py` and register it in `ADAPTERS`. The adapter owns algorithm
+construction, training, action selection, checkpoint I/O, evaluation,
+preference updates, and JSON-safe training metadata; the trainer and comparison
+workflow use that contract rather than branching on algorithm-specific APIs.

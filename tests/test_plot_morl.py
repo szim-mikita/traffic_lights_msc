@@ -5,7 +5,13 @@ from pathlib import Path
 
 import numpy as np
 
-from plot_morl import load_results, pareto_mask, plot_results, plot_state_trace
+from plot_morl import (
+    load_results,
+    load_state_traces,
+    pareto_mask,
+    plot_results,
+    plot_state_trace,
+)
 
 
 class PlotMORLTests(unittest.TestCase):
@@ -92,6 +98,79 @@ class PlotMORLTests(unittest.TestCase):
 
             self.assertTrue(figure_path.is_file())
             self.assertGreater(figure_path.stat().st_size, 0)
+
+    def test_plot_state_trace_merges_pcn_envelope_and_shared_standard(self):
+        baseline = [
+            {"time": 0, "state": "GGrr", "kind": "main"},
+            {"time": 1, "state": "yyrr", "kind": "transition"},
+            {"time": 2, "state": "rrGG", "kind": "main"},
+        ]
+        traces = [
+            {
+                "seed": 100,
+                "simulation_time": 2,
+                "traffic_light_id": "R3C2_C",
+                "states": {
+                    "PCN": [
+                        {"time": 0, "state": "GGrr", "kind": "main"},
+                        {"time": 1, "state": "rrGG", "kind": "main"},
+                        {"time": 2, "state": "rrGG", "kind": "main"},
+                    ],
+                    "Native SUMO fixed-time (program 0)": baseline,
+                },
+            },
+            {
+                "seed": 100,
+                "simulation_time": 2,
+                "traffic_light_id": "R3C2_C",
+                "states": {
+                    "ENVELOPE": [
+                        {"time": 0, "state": "GGrr", "kind": "main"},
+                        {"time": 1, "state": "yyrr", "kind": "transition"},
+                        {"time": 2, "state": "rrGG", "kind": "main"},
+                    ],
+                    "Native SUMO fixed-time (program 0)": baseline,
+                },
+            },
+        ]
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            trace_paths = []
+            for index, trace in enumerate(traces):
+                path = root / f"trace_{index}.json"
+                path.write_text(json.dumps(trace), encoding="utf-8")
+                trace_paths.append(path)
+
+            merged = load_state_traces(trace_paths)
+            figure_path = plot_state_trace(trace_paths, root / "states.png")
+
+            self.assertEqual(
+                set(merged["states"]),
+                {"PCN", "ENVELOPE", "Native SUMO fixed-time (program 0)"},
+            )
+            self.assertTrue(figure_path.is_file())
+
+    def test_load_state_traces_rejects_mismatched_seeds(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            paths = []
+            for seed in (100, 101):
+                path = root / f"trace_{seed}.json"
+                path.write_text(
+                    json.dumps(
+                        {
+                            "seed": seed,
+                            "simulation_time": 2,
+                            "traffic_light_id": "R3C2_C",
+                            "states": {"policy": []},
+                        }
+                    ),
+                    encoding="utf-8",
+                )
+                paths.append(path)
+
+            with self.assertRaisesRegex(ValueError, "seed does not match"):
+                load_state_traces(paths)
 
 
 if __name__ == "__main__":

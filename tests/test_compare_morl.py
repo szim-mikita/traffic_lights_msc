@@ -2,7 +2,7 @@ import unittest
 import json
 import tempfile
 from pathlib import Path
-from unittest.mock import patch
+from unittest.mock import Mock, patch
 
 import gymnasium as gym
 import numpy as np
@@ -49,12 +49,16 @@ class CompareMORLTests(unittest.TestCase):
             results_path.parent.mkdir(parents=True)
             results_path.write_text(json.dumps(results), encoding="utf-8")
             model_env = StubEnv()
-
+            adapter = Mock()
+            adapter.name = "pcn"
+            adapter.comparison_config.return_value = results["training"]
+            adapter.evaluation_preference.return_value = {
+                "desired_return": np.asarray([-0.9, -0.45]),
+                "desired_horizon": 7,
+            }
             with (
                 patch.object(compare_morl, "build_env", return_value=model_env),
-                patch.object(compare_morl.PCN, "__init__", return_value=None) as init,
-                patch.object(compare_morl.PCN, "device", "cpu", create=True),
-                patch.object(compare_morl.torch, "load") as load,
+                patch.object(compare_morl, "get_adapter", return_value=adapter),
             ):
                 # The checkpoint is loaded before an episode environment is needed.
                 with patch.object(compare_morl, "run_episode") as run_episode:
@@ -78,8 +82,8 @@ class CompareMORLTests(unittest.TestCase):
                 Path(compare_morl.__file__).resolve().parent
                 / "weights/catalogue_test.pt"
             )
-            self.assertEqual(load.call_args.args[0], expected_checkpoint)
-            self.assertEqual(init.call_args.kwargs["env"], model_env)
+            self.assertEqual(adapter.load.call_args.args[1], expected_checkpoint)
+            self.assertEqual(adapter.create_agent.call_args.args[0], model_env)
 
     def test_comparison_excludes_only_agent_controlled_state_penalty(self):
         self.assertEqual(

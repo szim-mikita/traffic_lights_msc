@@ -1,23 +1,23 @@
-"""Compare a trained PCN policy with the catalogue network's fixed-time plan."""
+"""Compare a trained MORL policy with the catalogue's native fixed-time plan."""
 
 import argparse
 import csv
 import json
 from datetime import datetime, timezone
 from pathlib import Path
+from typing import Any
 
 import gymnasium as gym
 import mo_gymnasium
 import numpy as np
-import torch
-from morl_baselines.multi_policy.pcn.pcn import PCN
 
 from gym_envs.envs.morl_env import TrafficMORLEnv
+from morl_adapters import MORLAdapter, get_adapter
 from train_morl import CATALOGUE_SUMO_DIR
 
 
 def comparison_objectives(components: tuple[str, ...]) -> tuple[str, ...]:
-    """Return objectives available to both PCN and the native fixed-time plan."""
+    """Return objectives available to both the learned and native policies."""
     shared = tuple(
         component for component in components if component != "time_in_state_penalty"
     )
@@ -49,6 +49,10 @@ def build_env(
         reward_components=components,
         reward_normalization=environment["reward_normalization"],
         reward_scales=[environment["reward_scales"][index] for index in component_indices],
+        min_green_time=environment.get("min_green_time", 5),
+        state_penalty_threshold=environment.get("state_penalty_threshold", 45.0),
+        state_penalty_growth=environment.get("state_penalty_steepness", 0.1),
+        actuated_max_green_time=environment.get("actuated_max_green_time", 60),
     )
     return mo_gymnasium.wrappers.MORecordEpisodeStatistics(
         gym.wrappers.FlattenObservation(base_env)
@@ -57,12 +61,12 @@ def build_env(
 
 def run_episode(
     results: dict,
-    model: PCN | None,
+    model: Any | None,
+    adapter: MORLAdapter,
     seed: int,
     simulation_time: int,
     flow_range: tuple[int, int],
-    desired_return: np.ndarray,
-    desired_horizon: int,
+    preference: dict[str, Any],
     max_return: np.ndarray,
     program_id: str,
     capture_trace: bool = False,
@@ -78,8 +82,7 @@ def run_episode(
 
         episode_return = np.zeros(len(base_env.reward_components), dtype=np.float64)
         elapsed_seconds = 0
-        remaining_return = desired_return.copy()
-        remaining_horizon = np.float32(desired_horizon)
+        remaining_preference = preference
         done = False
         while not done:
             if model is None:
@@ -87,20 +90,13 @@ def run_episode(
                     env.unwrapped.step_fixed_time()
                 )
             else:
-                with torch.inference_mode():
-                    action = model._act(
-                        observation,
-                        remaining_return,
-                        remaining_horizon,
-                        eval_mode=True,
-                    )
-                observation, reward, terminated, truncated, info = env.step(action)
-                remaining_return = np.clip(
-                    remaining_return - reward,
-                    None,
-                    max_return,
+                action = adapter.select_action(
+                    model, observation, remaining_preference
                 )
-                remaining_horizon = np.float32(max(remaining_horizon - 1, 1.0))
+                observation, reward, terminated, truncated, info = env.step(action)
+                remaining_preference = adapter.advance_preference(
+                    remaining_preference, reward, max_return
+                )
             episode_return += reward
             elapsed_seconds += info["elapsed_seconds"]
             done = bool(terminated or truncated)
@@ -118,16 +114,19 @@ def compare(
     flow_range: tuple[int, int] | None,
     desired_horizon: int,
     output_dir: Path,
-    prefix: str,
+    prefix: str | None,
     program_id: str = "0",
     model_path: Path | None = None,
     trace_seed: int | None = None,
+    weights: list[float] | None = None,
 ) -> tuple[Path, Path, Path, Path]:
     with results_path.open(encoding="utf-8") as file:
         results = json.load(file)
 
     training = results["training"]
     environment = results["environment"]
+    adapter = get_adapter(training.get("algorithm", "pcn"))
+    prefix = prefix or f"{adapter.name.upper()}_vs_native_fixed_time"
     simulation_time = (
         simulation_time or environment.get("simulation_time") or 60
     )
@@ -137,70 +136,63 @@ def compare(
     components = tuple(results["environment"]["reward_components"])
     shared_components = comparison_objectives(components)
     shared_indices = [components.index(component) for component in shared_components]
-    replay_returns = np.asarray(results["evaluation"]["replay_returns"], dtype=np.float32)
-    if replay_returns.ndim != 2 or replay_returns.shape[1] != len(components):
-        raise ValueError("Saved replay returns do not match the objective components.")
-    desired_return = replay_returns.mean(axis=0)
     max_return = np.asarray(training["max_return"], dtype=np.float32)
     checkpoint = model_path or (Path(__file__).resolve().parent / results["model_path"])
 
     model_env = build_env(results, simulation_time, flow_range)
     try:
-        model = PCN(
-            env=model_env,
-            scaling_factor=np.asarray(training["scaling_factor"], dtype=np.float32),
-            learning_rate=training["learning_rate"],
-            gamma=training["gamma"],
-            batch_size=training["batch_size"],
-            hidden_dim=training["hidden_dim"],
-            log=False,
-            seed=training["seed"],
-        )
-        model.model = torch.load(
-            checkpoint,
-            map_location=model.device,
-            weights_only=False,
-        )
-        model.model.eval()
+        model_config = adapter.comparison_config(training)
+        if "scaling_factor" in model_config:
+            model_config["scaling_factor"] = np.asarray(
+                model_config["scaling_factor"], dtype=np.float32
+            )
+        model = adapter.create_agent(model_env, model_config)
+        adapter.load(model, checkpoint)
     finally:
         model_env.close()
 
+    preference = adapter.evaluation_preference(
+        training,
+        results["evaluation"],
+        desired_horizon,
+        weights,
+    )
     seeds = list(range(first_seed, first_seed + episodes))
     trace_seed = first_seed if trace_seed is None else trace_seed
     if trace_seed not in seeds:
         raise ValueError("trace_seed must be one of the evaluated episode seeds.")
     native_returns = []
-    pcn_full_returns = []
-    pcn_durations = []
+    policy_returns = []
+    policy_durations = []
     native_durations = []
-    pcn_trace = None
+    policy_trace = None
     native_trace = None
     for seed in seeds:
         capture_trace = seed == trace_seed
         episode_return, duration, trace = run_episode(
             results,
             model,
+            adapter,
             seed,
             simulation_time,
             flow_range,
-            desired_return,
-            desired_horizon,
+            preference,
             max_return,
             program_id,
             capture_trace=capture_trace,
         )
-        pcn_full_returns.append(episode_return.tolist())
-        pcn_durations.append(duration)
+        policy_returns.append(episode_return.tolist())
+        policy_durations.append(duration)
         if capture_trace:
-            pcn_trace = trace
+            policy_trace = trace
         episode_return, duration, trace = run_episode(
             results,
             None,
+            adapter,
             seed,
             simulation_time,
             flow_range,
-            desired_return,
-            desired_horizon,
+            preference,
             max_return,
             program_id,
             capture_trace=capture_trace,
@@ -212,7 +204,8 @@ def compare(
             native_trace = trace
 
     output_dir.mkdir(parents=True, exist_ok=True)
-    pcn_path = output_dir / f"{prefix}_pcn_results.json"
+    policy_name = adapter.name.upper()
+    policy_path = output_dir / f"{prefix}_{adapter.name}_results.json"
     native_path = output_dir / f"{prefix}_native_fixed_time_results.json"
     csv_path = output_dir / f"{prefix}_paired.csv"
     trace_path = output_dir / f"{prefix}_state_trace.json"
@@ -230,15 +223,21 @@ def compare(
             "trace_seed": trace_seed,
             "simulation_time": simulation_time,
             "flow_range": list(flow_range),
-            "desired_return": desired_return.tolist(),
-            "pcn_objectives": list(components),
+            "preference": {
+                key: value.tolist() if isinstance(value, np.ndarray) else value
+                for key, value in preference.items()
+            },
+            "algorithm": adapter.name,
+            "policy_objectives": list(components),
             "shared_objectives": list(shared_components),
-            "desired_horizon_steps": desired_horizon,
+            "desired_horizon_steps": (
+                desired_horizon if "desired_horizon" in preference else None
+            ),
         },
     }
-    pcn_result = {
+    policy_result = {
         **shared,
-        "policy": "PCN",
+        "policy": policy_name,
         "model_path": str(checkpoint),
         "policy_objectives": list(components),
         "evaluation": {
@@ -246,17 +245,17 @@ def compare(
             "seeds": seeds,
             "returns": [
                 [episode[index] for index in shared_indices]
-                for episode in pcn_full_returns
+                for episode in policy_returns
             ],
-            "full_policy_returns": pcn_full_returns,
+            "full_policy_returns": policy_returns,
             "additional_objective_returns": {
                 component: [
-                    episode[index] for episode in pcn_full_returns
+                    episode[index] for episode in policy_returns
                 ]
                 for index, component in enumerate(components)
                 if component not in shared_components
             },
-            "elapsed_seconds": pcn_durations,
+            "elapsed_seconds": policy_durations,
         },
     }
     native_result = {
@@ -269,7 +268,9 @@ def compare(
             "elapsed_seconds": native_durations,
         },
     }
-    pcn_path.write_text(json.dumps(pcn_result, indent=2) + "\n", encoding="utf-8")
+    policy_path.write_text(
+        json.dumps(policy_result, indent=2) + "\n", encoding="utf-8"
+    )
     native_path.write_text(
         json.dumps(native_result, indent=2) + "\n",
         encoding="utf-8",
@@ -284,10 +285,10 @@ def compare(
             writer.writerow(
                 [
                     seed,
-                    "PCN",
-                    *[pcn_full_returns[index][i] for i in shared_indices],
+                    policy_name,
+                    *[policy_returns[index][i] for i in shared_indices],
                     *[
-                        pcn_full_returns[index][components.index(component)]
+                        policy_returns[index][components.index(component)]
                         for component in additional_components
                     ],
                 ]
@@ -305,7 +306,7 @@ def compare(
         "simulation_time": simulation_time,
         "traffic_light_id": environment.get("traffic_light_id", "R3C2_C"),
         "states": {
-            "PCN": pcn_trace,
+            policy_name: policy_trace,
             f"Native SUMO fixed-time (program {program_id})": native_trace,
         },
     }
@@ -313,25 +314,33 @@ def compare(
         json.dumps(trace_result, indent=2) + "\n",
         encoding="utf-8",
     )
-    print(f"Desired PCN return: {desired_return.tolist()}")
-    print(f"Desired PCN horizon: {desired_horizon} actions")
+    print(f"Algorithm: {policy_name}")
+    print(
+        "Evaluation preference: "
+        + json.dumps(
+            {
+                key: value.tolist() if isinstance(value, np.ndarray) else value
+                for key, value in preference.items()
+            }
+        )
+    )
     print(f"Compared objectives: {', '.join(shared_components)}")
     for component in additional_components:
-        values = [episode[components.index(component)] for episode in pcn_full_returns]
+        values = [episode[components.index(component)] for episode in policy_returns]
         print(
-            f"PCN-only objective {component}: "
+            f"{policy_name}-only objective {component}: "
             f"mean return {float(np.mean(values)):.4f}"
         )
-    print(f"Saved PCN results: {pcn_path}")
+    print(f"Saved {policy_name} results: {policy_path}")
     print(f"Saved native fixed-time results: {native_path}")
     print(f"Saved paired returns: {csv_path}")
     print(f"Saved state trace for seed {trace_seed}: {trace_path}")
-    return pcn_path, native_path, csv_path, trace_path
+    return policy_path, native_path, csv_path, trace_path
 
 
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("results", type=Path, help="Training result JSON for the PCN model.")
+    parser.add_argument("results", type=Path, help="Training result JSON.")
     parser.add_argument("--model-path", type=Path, default=None)
     parser.add_argument("--episodes", type=int, default=20)
     parser.add_argument("--seed", type=int, default=100)
@@ -355,9 +364,20 @@ def main() -> None:
         help="Defaults to the training result's traffic range, or 100-600.",
     )
     parser.add_argument("--desired-horizon", type=int, default=7)
+    parser.add_argument(
+        "--weights",
+        type=float,
+        nargs="+",
+        default=None,
+        help="Objective weights for algorithms that select by preference weights.",
+    )
     parser.add_argument("--program-id", default="0")
     parser.add_argument("--output-dir", type=Path, default=Path("runs"))
-    parser.add_argument("--prefix", default="PCN_vs_native_fixed_time")
+    parser.add_argument(
+        "--prefix",
+        default=None,
+        help="Output filename prefix (defaults to the algorithm name).",
+    )
     args = parser.parse_args()
     if (
         args.episodes <= 0
@@ -380,6 +400,7 @@ def main() -> None:
         program_id=args.program_id,
         model_path=args.model_path,
         trace_seed=trace_seed,
+        weights=args.weights,
     )
 
 

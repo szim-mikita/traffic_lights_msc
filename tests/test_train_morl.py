@@ -11,12 +11,14 @@ import gymnasium as gym
 import numpy as np
 from gymnasium import spaces
 
+from gym_envs.envs.morl_env import ExplorationActionSpace
+from morl_adapters import _epsilon_at_step, _evaluation_env
 import train_morl
 
 
 class StubMORLEnv(gym.Env):
     def __init__(self):
-        self.action_space = spaces.Discrete(2)
+        self.action_space = ExplorationActionSpace(2)
         self.observation_space = spaces.Box(0, 1, shape=(1,), dtype=np.float32)
         self.reward_space = spaces.Box(-np.inf, np.inf, shape=(2,), dtype=np.float32)
         self.reward_components = ("co2", "queue_length")
@@ -27,37 +29,88 @@ class StubMORLEnv(gym.Env):
         return action, 0.0, False, False, {}
 
 
-class FakePCN:
-    def __init__(self, **_kwargs):
-        self.epsilon_schedule_steps = 8
-        self.epsilon_exploration_actions = 3
-        self.policy_actions = 5
+class FakeAdapter:
+    name = "pcn"
 
-    def train(self, **_kwargs):
+    def create_agent(self, _env, _config):
+        return object()
+
+    def train(self, _agent, _env, _config, _ref_point, _max_return):
         pass
 
-    def save(self, filename):
-        self.filename = filename
+    def save(self, _agent, model_name):
+        return Path("weights") / f"{model_name}.pt"
 
-    def evaluate(self, _env, _max_return, n):
-        returns = [np.asarray([-1.0, -0.5], dtype=np.float32)] * min(n, 2)
-        replay_returns = [np.asarray([-0.8, -0.4], dtype=np.float32)] * len(returns)
-        distances = np.asarray([0.2] * len(returns), dtype=np.float32)
-        return returns, replay_returns, distances
+    def evaluate(self, _agent, _env, _config, _max_return):
+        returns = [[-1.0, -0.5], [-1.0, -0.5]]
+        return {
+            "episodes": len(returns),
+            "returns": returns,
+            "replay_returns": [[-0.8, -0.4], [-0.8, -0.4]],
+            "return_distances": [0.2, 0.2],
+        }
+
+    def metadata(self, _config):
+        return {
+            "scaling_factor": [1.0, 1.0, 1.0],
+            "learning_rate": 1e-3,
+            "gamma": 1.0,
+            "batch_size": 8,
+            "hidden_dim": 16,
+            "epsilon_start": 0.25,
+            "epsilon_end": 0.05,
+            "epsilon_decay_steps": 12,
+            "initial_episodes": 4,
+            "step_episodes": 1,
+            "model_updates": 1,
+            "max_buffer_size": 100,
+            "num_points_pf": 100,
+            "num_eval_weights_for_eval": 50,
+            "epsilon_schedule_steps": 8,
+            "epsilon_exploration_actions": 3,
+            "policy_actions": 5,
+        }
 
 
 class TrainMORLTests(unittest.TestCase):
+    def test_lcn_lambda_is_required_and_bounded_for_lambda_lorenz(self):
+        train_args = {
+            "env": StubMORLEnv(),
+            "total_timesteps": 16,
+            "scaling_factor": np.ones(3, dtype=np.float32),
+            "max_return": np.ones(2, dtype=np.float32),
+            "ref_point": -np.ones(2, dtype=np.float32),
+            "initial_episodes": 4,
+            "step_episodes": 1,
+            "model_updates": 1,
+            "batch_size": 8,
+            "hidden_dim": 16,
+            "learning_rate": 1e-3,
+            "gamma": 1.0,
+            "seed": 7,
+            "model_name": "lcn_test",
+            "algorithm": "lcn",
+            "lcn_distance_ref": "lambda_lorenz",
+        }
+
+        with self.assertRaisesRegex(ValueError, "lcn_lambda is required"):
+            train_morl.run_train(**train_args)
+        with self.assertRaisesRegex(ValueError, "between 0 and 1"):
+            train_morl.run_train(**train_args, lcn_lambda=1.1)
+
     def test_epsilon_schedule_decays_linearly_and_clamps_at_end(self):
-        self.assertEqual(train_morl._epsilon_at_step(0, 0.2, 0.02, 10), 0.2)
-        self.assertAlmostEqual(train_morl._epsilon_at_step(5, 0.2, 0.02, 10), 0.11)
+        self.assertEqual(_epsilon_at_step(0, 0.2, 0.02, 10), 0.2)
+        self.assertAlmostEqual(_epsilon_at_step(5, 0.2, 0.02, 10), 0.11)
         self.assertAlmostEqual(
-            train_morl._epsilon_at_step(20, 0.2, 0.02, 10), 0.02
+            _epsilon_at_step(20, 0.2, 0.02, 10), 0.02
         )
 
     def test_training_progress_counts_actions_and_preserves_step_result(self):
         env = StubMORLEnv()
         progress_env = train_morl.TrainingProgressWrapper(env, total_timesteps=2)
         progress_env.interactive = False
+        self.assertIs(progress_env.evaluation_env, env)
+        self.assertIs(_evaluation_env(progress_env), env)
         output = io.StringIO()
 
         with redirect_stdout(output):
@@ -71,7 +124,7 @@ class TrainMORLTests(unittest.TestCase):
     def test_run_train_saves_model_and_evaluation_results(self):
         env = StubMORLEnv()
         with tempfile.TemporaryDirectory() as directory:
-            with patch.object(train_morl, "ExploratoryPCN", FakePCN):
+            with patch.object(train_morl, "get_adapter", return_value=FakeAdapter()):
                 train_morl.run_train(
                     env=env,
                     total_timesteps=16,
@@ -91,7 +144,6 @@ class TrainMORLTests(unittest.TestCase):
                     epsilon_start=0.25,
                     epsilon_end=0.05,
                     epsilon_decay_steps=12,
-                    actuated_exploration_probability=0.75,
                 )
 
             date_folder = datetime.now(timezone.utc).date().isoformat()
@@ -105,7 +157,7 @@ class TrainMORLTests(unittest.TestCase):
             )
             self.assertEqual(results["evaluation"]["episodes"], 2)
             self.assertEqual(results["evaluation"]["returns"][0], [-1.0, -0.5])
-            self.assertEqual(results["training"]["algorithm"], "PCN")
+            self.assertEqual(results["training"]["algorithm"], "pcn")
             self.assertEqual(results["training"]["epsilon_start"], 0.25)
             self.assertEqual(results["training"]["epsilon_end"], 0.05)
             self.assertEqual(results["training"]["epsilon_decay_steps"], 12)

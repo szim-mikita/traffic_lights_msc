@@ -141,9 +141,37 @@ def plot_results(
     return return_path, distribution_path
 
 
-def plot_state_trace(trace_path: Path, output_path: Path) -> Path:
-    with trace_path.open(encoding="utf-8") as file:
+def load_state_traces(trace_paths: list[Path]) -> dict:
+    if not trace_paths:
+        raise ValueError("Provide at least one state trace.")
+    with trace_paths[0].open(encoding="utf-8") as file:
         trace = json.load(file)
+
+    states = dict(trace["states"])
+    for trace_path in trace_paths[1:]:
+        with trace_path.open(encoding="utf-8") as file:
+            additional_trace = json.load(file)
+        for key in ("seed", "simulation_time", "traffic_light_id"):
+            if trace.get(key) != additional_trace.get(key):
+                raise ValueError(
+                    f"{trace_path}: {key} does not match {trace_paths[0]}."
+                )
+        for policy, points in additional_trace["states"].items():
+            if policy in states:
+                if states[policy] != points:
+                    raise ValueError(
+                        f"{trace_path}: conflicting trajectory for {policy!r}."
+                    )
+                continue
+            states[policy] = points
+    trace["states"] = states
+    return trace
+
+
+def plot_state_trace(trace_paths: Path | list[Path], output_path: Path) -> Path:
+    if isinstance(trace_paths, Path):
+        trace_paths = [trace_paths]
+    trace = load_state_traces(trace_paths)
 
     trajectories = trace["states"]
     if not trajectories or any(not points for points in trajectories.values()):
@@ -223,13 +251,14 @@ def plot_state_trace(trace_path: Path, output_path: Path) -> Path:
             ),
         ],
         loc="upper center",
+        bbox_to_anchor=(0.5, 0.98),
         ncol=2,
     )
     figure.suptitle(
         f"Selectable main states and intergreen periods — seed {trace['seed']}",
-        y=0.99,
+        y=1.04,
     )
-    figure.tight_layout(rect=(0, 0, 1, 0.94))
+    figure.tight_layout(rect=(0, 0, 1, 0.9))
     output_path.parent.mkdir(parents=True, exist_ok=True)
     figure.savefig(output_path, dpi=200, bbox_inches="tight")
     plt.close(figure)
@@ -246,8 +275,12 @@ def main() -> None:
     parser.add_argument(
         "--state-trace",
         type=Path,
+        nargs="+",
         default=None,
-        help="Optional trajectory JSON produced by compare_morl.py.",
+        help=(
+            "One or more trajectory JSON files from compare_morl.py. "
+            "Multiple traces must use the same seed, duration, and traffic light."
+        ),
     )
     args = parser.parse_args()
     plot_results(args.results, args.output_dir, args.prefix, show=args.show)
