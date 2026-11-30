@@ -22,13 +22,23 @@ class StubMORLEnv(gym.Env):
         self.reward_normalization = "normalized_average"
         self.reward_scales = np.asarray([10_000.0, 10.0], dtype=np.float32)
 
+    def reset(self, seed=None, options=None):
+        super().reset(seed=seed)
+        self.reset_seeds = getattr(self, "reset_seeds", []) + [seed]
+        return np.zeros(1, dtype=np.float32), {}
+
     def step(self, action):
         return action, 0.0, False, False, {}
 
 
 class FakePCN:
+    model_name = "PCN_model"
+
     def __init__(self, **_kwargs):
-        pass
+        self.experience_replay = [(0.0, 0, [None] * 90), (0.0, 1, [None] * 110)]
+
+    def _nlargest(self, n):
+        return self.experience_replay[-n:]
 
     def train(self, **_kwargs):
         pass
@@ -61,7 +71,7 @@ class TrainMORLTests(unittest.TestCase):
     def test_run_train_saves_model_and_evaluation_results(self):
         env = StubMORLEnv()
         with tempfile.TemporaryDirectory() as directory:
-            with patch.object(train_morl, "PCN", FakePCN):
+            with patch.object(train_morl, "TrafficPCN", FakePCN):
                 train_morl.run_train(
                     env=env,
                     total_timesteps=16,
@@ -88,6 +98,19 @@ class TrainMORLTests(unittest.TestCase):
             )
             self.assertEqual(results["evaluation"]["episodes"], 2)
             self.assertEqual(results["evaluation"]["returns"][0], [-1.0, -0.5])
+            self.assertEqual(results["evaluation"]["replay_horizons"], [90, 110])
+            # Training traffic is seeded once; the final evaluation uses its own stream.
+            self.assertEqual(env.reset_seeds, [7, 7 + 1_000_003])
+
+    def test_default_pcn_settings_match_scaled_sum_returns(self):
+        scaling, max_return, ref_point = train_morl.default_pcn_settings(
+            ("co2", "throughput"), simulation_time=900
+        )
+        self.assertEqual(len(scaling), 3)
+        self.assertAlmostEqual(scaling[0], 1 / 900)
+        self.assertAlmostEqual(scaling[-1], 1 / 180)
+        self.assertEqual(max_return, [0.0, 9000.0])
+        self.assertEqual(ref_point, [-90000.0, 0.0])
 
 
 if __name__ == "__main__":

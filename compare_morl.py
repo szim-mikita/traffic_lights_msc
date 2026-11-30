@@ -13,7 +13,20 @@ import torch
 from morl_baselines.multi_policy.pcn.pcn import PCN
 
 from gym_envs.envs.catalogue_morl_env import CatalogueTrafficMOEnv
-from train_morl import CATALOGUE_SUMO_DIR
+from train_morl import CATALOGUE_SUMO_DIR, TrafficPCN
+
+# KPIs measured directly in SUMO every simulated second. They are independent
+# of the reward definition and of action length, so they are the fair basis for
+# comparing PCN with the fixed-time plan.
+COMPARISON_KPIS = (
+    "mean_queue_vehicles",
+    "total_waiting_vehicle_seconds",
+    "total_co2_g",
+    "arrived_vehicles",
+    "teleports",
+    "collisions",
+    "vehicles_remaining",
+)
 
 
 def comparison_objectives(components: tuple[str, ...]) -> tuple[str, ...]:
@@ -49,6 +62,8 @@ def build_env(
         reward_components=components,
         reward_normalization=environment["reward_normalization"],
         reward_scales=[environment["reward_scales"][index] for index in component_indices],
+        measure_during_transition=environment.get("measure_during_transition", False)
+        is not False,
     )
     return mo_gymnasium.wrappers.MORecordEpisodeStatistics(
         gym.wrappers.FlattenObservation(base_env)
@@ -67,7 +82,9 @@ def run_episode(
     program_id: str,
     capture_trace: bool = False,
     reward_components: tuple[str, ...] | None = None,
-) -> tuple[np.ndarray, int, list[dict[str, int | str]] | None]:
+) -> tuple[
+    np.ndarray, int, list[dict[str, int | str]] | None, dict[str, float]
+]:
     env = build_env(results, simulation_time, flow_range, reward_components)
     try:
         base_env = env.unwrapped
@@ -81,6 +98,7 @@ def run_episode(
         remaining_return = desired_return.copy()
         remaining_horizon = np.float32(desired_horizon)
         done = False
+        kpis: dict[str, float] = {}
         while not done:
             if model is None:
                 observation, reward, terminated, truncated, info = (
@@ -104,8 +122,10 @@ def run_episode(
             episode_return += reward
             elapsed_seconds += info["elapsed_seconds"]
             done = bool(terminated or truncated)
+            if done:
+                kpis = info.get("episode_kpis", dict(base_env.episode_kpis))
         trace = list(base_env.signal_trace) if capture_trace else None
-        return episode_return, elapsed_seconds, trace
+        return episode_return, elapsed_seconds, trace, kpis
     finally:
         env.close()
 
@@ -116,7 +136,7 @@ def compare(
     first_seed: int,
     simulation_time: int | None,
     flow_range: tuple[int, int] | None,
-    desired_horizon: int,
+    desired_horizon: int | None,
     output_dir: Path,
     prefix: str,
     program_id: str = "0",
@@ -141,12 +161,19 @@ def compare(
     if replay_returns.ndim != 2 or replay_returns.shape[1] != len(components):
         raise ValueError("Saved replay returns do not match the objective components.")
     desired_return = replay_returns.mean(axis=0)
+    if desired_horizon is None:
+        replay_horizons = results["evaluation"].get("replay_horizons")
+        if not replay_horizons:
+            raise ValueError(
+                "The results file has no replay_horizons; pass --desired-horizon."
+            )
+        desired_horizon = int(round(float(np.mean(replay_horizons))))
     max_return = np.asarray(training["max_return"], dtype=np.float32)
     checkpoint = model_path or (results_path.parent.parent / results["model_path"])
 
     model_env = build_env(results, simulation_time, flow_range)
     try:
-        model = PCN(
+        model = TrafficPCN(
             env=model_env,
             scaling_factor=np.asarray(training["scaling_factor"], dtype=np.float32),
             learning_rate=training["learning_rate"],
@@ -175,9 +202,11 @@ def compare(
     native_durations = []
     pcn_trace = None
     native_trace = None
+    pcn_kpis = []
+    native_kpis = []
     for seed in seeds:
         capture_trace = seed == trace_seed
-        episode_return, duration, trace = run_episode(
+        episode_return, duration, trace, kpis = run_episode(
             results,
             model,
             seed,
@@ -191,9 +220,10 @@ def compare(
         )
         pcn_full_returns.append(episode_return.tolist())
         pcn_durations.append(duration)
+        pcn_kpis.append(kpis)
         if capture_trace:
             pcn_trace = trace
-        episode_return, duration, trace = run_episode(
+        episode_return, duration, trace, kpis = run_episode(
             results,
             None,
             seed,
@@ -208,6 +238,7 @@ def compare(
         )
         native_returns.append(episode_return.tolist())
         native_durations.append(duration)
+        native_kpis.append(kpis)
         if capture_trace:
             native_trace = trace
 
@@ -257,6 +288,7 @@ def compare(
                 if component not in shared_components
             },
             "elapsed_seconds": pcn_durations,
+            "kpis": pcn_kpis,
         },
     }
     native_result = {
@@ -267,6 +299,7 @@ def compare(
             "seeds": seeds,
             "returns": native_returns,
             "elapsed_seconds": native_durations,
+            "kpis": native_kpis,
         },
     }
     pcn_path.write_text(json.dumps(pcn_result, indent=2) + "\n", encoding="utf-8")
@@ -279,7 +312,15 @@ def compare(
         additional_components = [
             component for component in components if component not in shared_components
         ]
-        writer.writerow(["seed", "policy", *shared_components, *additional_components])
+        writer.writerow(
+            [
+                "seed",
+                "policy",
+                *shared_components,
+                *additional_components,
+                *[f"kpi_{name}" for name in COMPARISON_KPIS],
+            ]
+        )
         for index, seed in enumerate(seeds):
             writer.writerow(
                 [
@@ -290,6 +331,7 @@ def compare(
                         pcn_full_returns[index][components.index(component)]
                         for component in additional_components
                     ],
+                    *[pcn_kpis[index].get(name, "") for name in COMPARISON_KPIS],
                 ]
             )
             writer.writerow(
@@ -298,6 +340,7 @@ def compare(
                     "Native SUMO fixed-time",
                     *native_returns[index],
                     *["" for _ in additional_components],
+                    *[native_kpis[index].get(name, "") for name in COMPARISON_KPIS],
                 ]
             )
     trace_result = {
@@ -322,6 +365,13 @@ def compare(
             f"PCN-only objective {component}: "
             f"mean return {float(np.mean(values)):.4f}"
         )
+    print("Mean SUMO KPIs over paired seeds (PCN | fixed-time):")
+    for name in COMPARISON_KPIS:
+        pcn_mean = float(np.mean([episode.get(name, np.nan) for episode in pcn_kpis]))
+        native_mean = float(
+            np.mean([episode.get(name, np.nan) for episode in native_kpis])
+        )
+        print(f"  {name:32s} {pcn_mean:12.2f} | {native_mean:12.2f}")
     print(f"Saved PCN results: {pcn_path}")
     print(f"Saved native fixed-time results: {native_path}")
     print(f"Saved paired returns: {csv_path}")
@@ -354,7 +404,12 @@ def main() -> None:
         default=None,
         help="Defaults to the training result's traffic range, or 100-600.",
     )
-    parser.add_argument("--desired-horizon", type=int, default=7)
+    parser.add_argument(
+        "--desired-horizon",
+        type=int,
+        default=None,
+        help="Defaults to the mean horizon of the saved replay episodes.",
+    )
     parser.add_argument("--program-id", default="0")
     parser.add_argument("--output-dir", type=Path, default=Path("runs"))
     parser.add_argument("--prefix", default="PCN_vs_native_fixed_time")
@@ -362,7 +417,7 @@ def main() -> None:
     if (
         args.episodes <= 0
         or (args.num_seconds is not None and args.num_seconds <= 0)
-        or args.desired_horizon <= 0
+        or (args.desired_horizon is not None and args.desired_horizon <= 0)
     ):
         parser.error("--episodes, --num-seconds, and --desired-horizon must be positive.")
     trace_seed = args.trace_seed if args.trace_seed is not None else args.seed

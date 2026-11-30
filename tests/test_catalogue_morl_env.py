@@ -53,7 +53,8 @@ class CatalogueTrafficMOEnvTests(unittest.TestCase):
             )
             self.assertEqual(agent.action_dim, 12)
             self.assertEqual(agent.reward_dim, 2)
-            self.assertEqual(wrapped_env.observation_space.shape, (26,))
+            # 12-way one-hot phase + timer + 3 x 8 detector features
+            self.assertEqual(wrapped_env.observation_space.shape, (37,))
         finally:
             env.close()
 
@@ -70,6 +71,9 @@ class CatalogueTrafficMOEnvTests(unittest.TestCase):
                 "setRedYellowGreenState",
             ),
             patch.object(catalogue_morl_env.traci, "simulationStep"),
+            patch.object(
+                catalogue_morl_env.CatalogueTrafficMOEnv, "_record_kpis"
+            ),
             patch.object(
                 catalogue_morl_env.traci.simulation,
                 "getMinExpectedNumber",
@@ -103,7 +107,8 @@ class CatalogueTrafficMOEnvTests(unittest.TestCase):
                     info["elapsed_seconds"],
                     sum(duration for duration, _ in env.agent.transitions[(0, 1)]) + 5,
                 )
-                self.assertEqual(info["measured_seconds"], 5)
+                # Transition seconds are part of the action's cost by default.
+                self.assertEqual(info["measured_seconds"], info["elapsed_seconds"])
                 self.assertEqual(env.agent.current_logic_idx, 1)
             finally:
                 env.close()
@@ -142,6 +147,9 @@ class CatalogueTrafficMOEnvTests(unittest.TestCase):
             ),
             patch.object(catalogue_morl_env.traci, "simulationStep"),
             patch.object(
+                catalogue_morl_env.CatalogueTrafficMOEnv, "_record_kpis"
+            ),
+            patch.object(
                 catalogue_morl_env.traci.simulation,
                 "getMinExpectedNumber",
                 return_value=1,
@@ -160,10 +168,14 @@ class CatalogueTrafficMOEnvTests(unittest.TestCase):
         ):
             try:
                 env.reset(seed=5)
-                _, _, terminated, _, _ = env.step(0)
-                _, _, terminated, _, info = env.step(0)
+                _, _, terminated, truncated, _ = env.step(0)
+                self.assertFalse(terminated or truncated)
+                _, _, terminated, truncated, info = env.step(0)
 
-                self.assertTrue(terminated)
+                # The horizon is a time-limit truncation, not a terminal state.
+                self.assertFalse(terminated)
+                self.assertTrue(truncated)
+                self.assertIn("episode_kpis", info)
                 self.assertEqual(info["elapsed_seconds"], 3)
                 self.assertEqual(env.current_step, 8)
             finally:
@@ -179,6 +191,9 @@ class CatalogueTrafficMOEnvTests(unittest.TestCase):
                 "setRedYellowGreenState",
             ),
             patch.object(catalogue_morl_env.traci, "simulationStep"),
+            patch.object(
+                catalogue_morl_env.CatalogueTrafficMOEnv, "_record_kpis"
+            ),
             patch.object(
                 catalogue_morl_env.traci.simulation,
                 "getMinExpectedNumber",
@@ -198,9 +213,9 @@ class CatalogueTrafficMOEnvTests(unittest.TestCase):
         ):
             try:
                 env.reset(seed=6)
-                _, reward, terminated, _, info = env.step(1)
+                _, reward, terminated, truncated, info = env.step(1)
 
-                self.assertTrue(terminated)
+                self.assertTrue(truncated)
                 self.assertEqual(info["elapsed_seconds"], 2)
                 self.assertEqual(info["measured_seconds"], 2)
                 self.assertTrue(np.all(np.isfinite(reward)))
@@ -226,6 +241,9 @@ class CatalogueTrafficMOEnvTests(unittest.TestCase):
                 return_value="0",
             ),
             patch.object(catalogue_morl_env.traci, "simulationStep"),
+            patch.object(
+                catalogue_morl_env.CatalogueTrafficMOEnv, "_record_kpis"
+            ),
             patch.object(
                 catalogue_morl_env.traci.simulation,
                 "getMinExpectedNumber",
@@ -300,6 +318,9 @@ class CatalogueTrafficMOEnvTests(unittest.TestCase):
             ),
             patch.object(catalogue_morl_env.traci, "simulationStep"),
             patch.object(
+                catalogue_morl_env.CatalogueTrafficMOEnv, "_record_kpis"
+            ),
+            patch.object(
                 catalogue_morl_env.traci.simulation,
                 "getMinExpectedNumber",
                 return_value=1,
@@ -367,6 +388,76 @@ class CatalogueTrafficMOEnvTests(unittest.TestCase):
                 )
             finally:
                 env.close()
+
+    def test_scaled_sum_return_is_total_cost_independent_of_action_count(self):
+        env = self._make_env(
+            reward_components=("co2", "queue_length"), simulation_time=60
+        )
+        metrics = {
+            "co2": -100.0,
+            "throughput": 1.0,
+            "average_speed": 5.0,
+            "waiting_time": -2.0,
+            "queue_length": -1.0,
+        }
+        with (
+            patch.object(catalogue_morl_env.traci, "start"),
+            patch.object(catalogue_morl_env.traci, "close"),
+            patch.object(catalogue_morl_env.traci, "load"),
+            patch.object(
+                catalogue_morl_env.traci.trafficlight, "setRedYellowGreenState"
+            ),
+            patch.object(catalogue_morl_env.traci, "simulationStep"),
+            patch.object(catalogue_morl_env.CatalogueTrafficMOEnv, "_record_kpis"),
+            patch.object(
+                catalogue_morl_env.traci.simulation,
+                "getMinExpectedNumber",
+                return_value=1,
+            ),
+            patch.object(env.agent, "collect_measurements", return_value=metrics),
+        ):
+            try:
+                returns = {}
+                for policy in ("stay", "switch"):
+                    env.reset(seed=1)
+                    total, done, action = np.zeros(2), False, 0
+                    while not done:
+                        if policy == "switch":
+                            action = (action + 1) % env.action_space.n
+                        _, reward, terminated, truncated, _ = env.step(action)
+                        total += reward
+                        done = terminated or truncated
+                    returns[policy] = total
+                expected = np.asarray([-100.0 * 60 / 10_000.0, -1.0 * 60 / 10.0])
+                # Same per-second cost -> same return, however many actions.
+                np.testing.assert_allclose(returns["stay"], expected, rtol=1e-5)
+                np.testing.assert_allclose(returns["switch"], expected, rtol=1e-5)
+            finally:
+                env.close()
+
+    def test_catalogue_has_no_conflicting_priority_greens(self):
+        import importlib.util
+
+        spec = importlib.util.spec_from_file_location(
+            "fix_conflicting_greens",
+            Path(__file__).resolve().parents[1] / "tools" / "fix_conflicting_greens.py",
+        )
+        tool = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(tool)
+        net = catalogue_morl_env.sumolib.net.readNet(
+            str(SUMO_ASSETS / "mega_catalogue_final.net.xml"), withInternal=True
+        )
+        node, connections = tool.tls_connections(net, "R3C2_C")
+        program = catalogue_morl_env.load_traffic_light_program(
+            SUMO_ASSETS / "traffic_lights.json", "R3C2_C"
+        )
+        states = list(program.states.values()) + [
+            state for seq in program.transition_sequences.values() for _, state in seq
+        ]
+        for state in states:
+            fixed, unresolved = tool.fix_state(state, node, connections)
+            self.assertEqual(fixed, state)
+            self.assertEqual(unresolved, [])
 
     def test_gui_mode_starts_sumo_without_manual_play(self):
         env = self._make_env(render_mode="gui")

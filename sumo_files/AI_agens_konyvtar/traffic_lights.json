@@ -5,14 +5,14 @@
             {
                 "index": 0,
                 "duration": 5.0,
-                "state": "GrrGrGGrrrrGGGG",
+                "state": "grrGrGGrrrrGGGG",
                 "type": "green",
                 "logic_idx": 0
             },
             {
                 "index": 1,
                 "duration": 5.0,
-                "state": "GrrGrGGrGrrGrGG",
+                "state": "grrGrGGrgrrGrGG",
                 "type": "green",
                 "logic_idx": 1
             },
@@ -26,35 +26,35 @@
             {
                 "index": 3,
                 "duration": 5.0,
-                "state": "rrrGGGGrGrrGrGG",
+                "state": "rrrGGGGrgrrGrGG",
                 "type": "green",
                 "logic_idx": 3
             },
             {
                 "index": 4,
                 "duration": 5.0,
-                "state": "GGGrrrrrGGGrrrr",
+                "state": "GGgrrrrrGGgrrrr",
                 "type": "green",
                 "logic_idx": 4
             },
             {
                 "index": 5,
                 "duration": 5.0,
-                "state": "GrGrrrrrGGGGrrr",
+                "state": "GrgrrrrrGGGGrrr",
                 "type": "green",
                 "logic_idx": 5
             },
             {
                 "index": 6,
                 "duration": 5.0,
-                "state": "GrGGrrrrrrrGGGr",
+                "state": "GrgGrrrrrrrGGGr",
                 "type": "green",
                 "logic_idx": 6
             },
             {
                 "index": 7,
                 "duration": 5.0,
-                "state": "GGGGrrrrGrGrrrr",
+                "state": "GGGGrrrrGrgrrrr",
                 "type": "green",
                 "logic_idx": 7
             },
@@ -68,28 +68,28 @@
             {
                 "index": 9,
                 "duration": 5.0,
-                "state": "GrGGrrrrGrrGrGr",
+                "state": "GrgGrrrrgrrGrGr",
                 "type": "green",
                 "logic_idx": 9
             },
             {
                 "index": 10,
                 "duration": 5.0,
-                "state": "GrrGrGrrGrGGrrr",
+                "state": "grrGrGrrGrgGrrr",
                 "type": "green",
                 "logic_idx": 10
             },
             {
                 "index": 11,
                 "duration": 5.0,
-                "state": "rrrGGGrrGrGGrrr",
+                "state": "rrrGGGrrGrgGrrr",
                 "type": "green",
                 "logic_idx": 11
             },
             {
                 "index": 12,
                 "duration": 2.0,
-                "state": "GrrGrGGrrrrGyGG",
+                "state": "grrGrGGrrrrGyGG",
                 "type": "yellow",
                 "from_logic": 0,
                 "to_logic": 1,
@@ -98,7 +98,7 @@
             {
                 "index": 13,
                 "duration": 1.0,
-                "state": "GrrGrGGrurrGyGG",
+                "state": "grrGrGGrurrGyGG",
                 "type": "overlap_yellow_redyellow",
                 "from_logic": 0,
                 "to_logic": 1,
@@ -107,7 +107,7 @@
             {
                 "index": 14,
                 "duration": 1.0,
-                "state": "GrrGrGGrurrGrGG",
+                "state": "grrGrGGrurrGrGG",
                 "type": "red_yellow",
                 "from_logic": 0,
                 "to_logic": 1
@@ -278,7 +278,7 @@
             {
                 "index": 34,
                 "duration": 2.0,
-                "state": "GrrGrGyrrrrGyyy",
+                "state": "grrGrGyrrrrGyyy",
                 "type": "yellow",
                 "from_logic": 0,
                 "to_logic": 10,
@@ -287,7 +287,7 @@
             {
                 "index": 35,
                 "duration": 1.0,
-                "state": "GrrGrGyruruGyyy",
+                "state": "grrGrGyruruGyyy",
                 "type": "overlap_yellow_redyellow",
                 "from_logic": 0,
                 "to_logic": 10,
@@ -296,7 +296,7 @@
             {
                 "index": 36,
                 "duration": 1.0,
-                "state": "GrrGrGrruruGrrr",
+                "state": "grrGrGrruruGrrr",
                 "type": "red_yellow",
                 "from_logic": 0,
                 "to_logic": 10
@@ -321,7 +321,7 @@
             {
                 "index": 39,
                 "duration": 3.0,
-                "state": "GrrGrGGryrrGrGG",
+                "state": "grrGrGGryrrGrGG",
                 "type": "yellow",
                 "from_logic": 1,
                 "to_logic": 0,
@@ -330,7 +330,7 @@
             {
                 "index": 40,
                 "duration": 2.0,
-                "state": "GrrGrGGrrrrGuGG",
+                "state": "grrGrGGrrrrGuGG",
                 "type": "red_yellow",
                 "from_logic": 1,
                 "to_logic": 0
@@ -355,7 +355,7 @@
             {
                 "index": 43,
                 "duration": 3.0,
-                "state": "yrrGrGGrGrrGrGG",
+                "state": "yrrGrGGrgrrGrGG",
                 "type": "yellow",
                 "from_logic": 1,
                 "to_logic": 3,
@@ -364,7 +364,7 @@
             {
                 "index": 44,
                 "duration": 2.0,
-                "state": "rrrGuGGrGrrGrGG",
+                "state": "rrrGuGGrgrrGrGG",
                 "type": "red_yellow",
                 "from_logic": 1,
                 "to_logic": 3
@@ -484,7 +484,7 @@
             {
                 "index": 58,
                 "duration": 1.0,
-                "state": "GrrGryyrGrrGrGy",
+                "state": "GrrGryyrgrrGrGy",
                 "type": "yellow",
                 "from_logic": 1,
                 "to_logic": 9,
@@ -493,7 +493,7 @@
             {
                 "index": 59,
                 "duration": 2.0,
-                "state": "GruGryyrGrrGrGy",
+                "state": "GruGryyrgrrGrGy",
                 "type": "overlap_yellow_redyellow",
                 "from_logic": 1,
                 "to_logic": 9
@@ -501,7 +501,7 @@
             {
                 "index": 60,
                 "duration": 1.0,
-                "state": "GrrGrGyrGrrGryy",
+                "state": "grrGrGyrGrrGryy",
                 "type": "yellow",
                 "from_logic": 1,
                 "to_logic": 10,
@@ -510,7 +510,7 @@
             {
                 "index": 61,
                 "duration": 2.0,
-                "state": "GrrGrGyrGruGryy",
+                "state": "grrGrGyrGruGryy",
                 "type": "overlap_yellow_redyellow",
                 "from_logic": 1,
                 "to_logic": 10
@@ -811,7 +811,7 @@
             {
                 "index": 96,
                 "duration": 2.0,
-                "state": "rrrGyGGrGrrGrGG",
+                "state": "rrrGyGGrgrrGrGG",
                 "type": "yellow",
                 "from_logic": 3,
                 "to_logic": 1,
@@ -820,7 +820,7 @@
             {
                 "index": 97,
                 "duration": 1.0,
-                "state": "urrGyGGrGrrGrGG",
+                "state": "urrGyGGrgrrGrGG",
                 "type": "overlap_yellow_redyellow",
                 "from_logic": 3,
                 "to_logic": 1,
@@ -829,7 +829,7 @@
             {
                 "index": 98,
                 "duration": 1.0,
-                "state": "urrGrGGrGrrGrGG",
+                "state": "urrGrGGrgrrGrGG",
                 "type": "red_yellow",
                 "from_logic": 3,
                 "to_logic": 1
@@ -957,7 +957,7 @@
             {
                 "index": 113,
                 "duration": 2.0,
-                "state": "rrrGyyyrGrrGrGy",
+                "state": "rrrGyyyrgrrGrGy",
                 "type": "yellow",
                 "from_logic": 3,
                 "to_logic": 9,
@@ -966,7 +966,7 @@
             {
                 "index": 114,
                 "duration": 1.0,
-                "state": "uruGyyyrGrrGrGy",
+                "state": "uruGyyyrgrrGrGy",
                 "type": "overlap_yellow_redyellow",
                 "from_logic": 3,
                 "to_logic": 9,
@@ -975,7 +975,7 @@
             {
                 "index": 115,
                 "duration": 1.0,
-                "state": "uruGrrrrGrrGrGr",
+                "state": "uruGrrrrgrrGrGr",
                 "type": "red_yellow",
                 "from_logic": 3,
                 "to_logic": 9
@@ -1130,7 +1130,7 @@
             {
                 "index": 133,
                 "duration": 3.0,
-                "state": "GyGrrrrrGGGrrrr",
+                "state": "GygrrrrrGGGrrrr",
                 "type": "yellow",
                 "from_logic": 4,
                 "to_logic": 5,
@@ -1139,7 +1139,7 @@
             {
                 "index": 134,
                 "duration": 2.0,
-                "state": "GrGrrrrrGGGurrr",
+                "state": "GrgrrrrrGGGurrr",
                 "type": "red_yellow",
                 "from_logic": 4,
                 "to_logic": 5
@@ -1173,7 +1173,7 @@
             {
                 "index": 138,
                 "duration": 3.0,
-                "state": "GGGrrrrrGyGrrrr",
+                "state": "GGGrrrrrGygrrrr",
                 "type": "yellow",
                 "from_logic": 4,
                 "to_logic": 7,
@@ -1182,7 +1182,7 @@
             {
                 "index": 139,
                 "duration": 2.0,
-                "state": "GGGurrrrGrGrrrr",
+                "state": "GGGurrrrGrgrrrr",
                 "type": "red_yellow",
                 "from_logic": 4,
                 "to_logic": 7
@@ -1389,7 +1389,7 @@
             {
                 "index": 163,
                 "duration": 2.0,
-                "state": "GrGrrrrrGGGyrrr",
+                "state": "GrgrrrrrGGGyrrr",
                 "type": "yellow",
                 "from_logic": 5,
                 "to_logic": 4,
@@ -1398,7 +1398,7 @@
             {
                 "index": 164,
                 "duration": 1.0,
-                "state": "GuGrrrrrGGGyrrr",
+                "state": "GugrrrrrGGGyrrr",
                 "type": "overlap_yellow_redyellow",
                 "from_logic": 5,
                 "to_logic": 4,
@@ -1407,7 +1407,7 @@
             {
                 "index": 165,
                 "duration": 1.0,
-                "state": "GuGrrrrrGGGrrrr",
+                "state": "GugrrrrrGGGrrrr",
                 "type": "red_yellow",
                 "from_logic": 5,
                 "to_logic": 4
@@ -1743,7 +1743,7 @@
             {
                 "index": 204,
                 "duration": 2.0,
-                "state": "GrGGrrrrrrrGyGr",
+                "state": "GrgGrrrrrrrGyGr",
                 "type": "yellow",
                 "from_logic": 6,
                 "to_logic": 9,
@@ -1752,7 +1752,7 @@
             {
                 "index": 205,
                 "duration": 1.0,
-                "state": "GrGGrrrrurrGyGr",
+                "state": "GrgGrrrrurrGyGr",
                 "type": "overlap_yellow_redyellow",
                 "from_logic": 6,
                 "to_logic": 9,
@@ -1761,7 +1761,7 @@
             {
                 "index": 206,
                 "duration": 1.0,
-                "state": "GrGGrrrrurrGrGr",
+                "state": "GrgGrrrrurrGrGr",
                 "type": "red_yellow",
                 "from_logic": 6,
                 "to_logic": 9
@@ -1925,7 +1925,7 @@
             {
                 "index": 225,
                 "duration": 2.0,
-                "state": "GGGyrrrrGrGrrrr",
+                "state": "GGGyrrrrGrgrrrr",
                 "type": "yellow",
                 "from_logic": 7,
                 "to_logic": 4,
@@ -1934,7 +1934,7 @@
             {
                 "index": 226,
                 "duration": 1.0,
-                "state": "GGGyrrrrGuGrrrr",
+                "state": "GGGyrrrrGugrrrr",
                 "type": "overlap_yellow_redyellow",
                 "from_logic": 7,
                 "to_logic": 4,
@@ -1943,7 +1943,7 @@
             {
                 "index": 227,
                 "duration": 1.0,
-                "state": "GGGrrrrrGuGrrrr",
+                "state": "GGGrrrrrGugrrrr",
                 "type": "red_yellow",
                 "from_logic": 7,
                 "to_logic": 4
@@ -2401,7 +2401,7 @@
             {
                 "index": 280,
                 "duration": 3.0,
-                "state": "GryGrrrrGrrGrGr",
+                "state": "GryGrrrrgrrGrGr",
                 "type": "yellow",
                 "from_logic": 9,
                 "to_logic": 1,
@@ -2410,7 +2410,7 @@
             {
                 "index": 281,
                 "duration": 2.0,
-                "state": "GrrGrrrrGrrGrGr",
+                "state": "GrrGrrrrgrrGrGr",
                 "type": "all_red",
                 "from_logic": 9,
                 "to_logic": 1,
@@ -2419,7 +2419,7 @@
             {
                 "index": 282,
                 "duration": 2.0,
-                "state": "GrrGruurGrrGrGu",
+                "state": "GrrGruurgrrGrGu",
                 "type": "red_yellow",
                 "from_logic": 9,
                 "to_logic": 1
@@ -2453,7 +2453,7 @@
             {
                 "index": 286,
                 "duration": 3.0,
-                "state": "yryGrrrrGrrGrGr",
+                "state": "yryGrrrrgrrGrGr",
                 "type": "yellow",
                 "from_logic": 9,
                 "to_logic": 3,
@@ -2462,7 +2462,7 @@
             {
                 "index": 287,
                 "duration": 2.0,
-                "state": "rrrGrrrrGrrGrGr",
+                "state": "rrrGrrrrgrrGrGr",
                 "type": "all_red",
                 "from_logic": 9,
                 "to_logic": 3,
@@ -2471,7 +2471,7 @@
             {
                 "index": 288,
                 "duration": 2.0,
-                "state": "rrrGuuurGrrGrGu",
+                "state": "rrrGuuurgrrGrGu",
                 "type": "red_yellow",
                 "from_logic": 9,
                 "to_logic": 3
@@ -2531,7 +2531,7 @@
             {
                 "index": 295,
                 "duration": 3.0,
-                "state": "GrGGrrrryrrGrGr",
+                "state": "GrgGrrrryrrGrGr",
                 "type": "yellow",
                 "from_logic": 9,
                 "to_logic": 6,
@@ -2540,7 +2540,7 @@
             {
                 "index": 296,
                 "duration": 2.0,
-                "state": "GrGGrrrrrrrGuGr",
+                "state": "GrgGrrrrrrrGuGr",
                 "type": "red_yellow",
                 "from_logic": 9,
                 "to_logic": 6
@@ -2643,7 +2643,7 @@
             {
                 "index": 308,
                 "duration": 3.0,
-                "state": "GrrGrGrryryGrrr",
+                "state": "grrGrGrryryGrrr",
                 "type": "yellow",
                 "from_logic": 10,
                 "to_logic": 0,
@@ -2652,7 +2652,7 @@
             {
                 "index": 309,
                 "duration": 2.0,
-                "state": "GrrGrGrrrrrGrrr",
+                "state": "grrGrGrrrrrGrrr",
                 "type": "all_red",
                 "from_logic": 10,
                 "to_logic": 0,
@@ -2661,7 +2661,7 @@
             {
                 "index": 310,
                 "duration": 2.0,
-                "state": "GrrGrGurrrrGuuu",
+                "state": "grrGrGurrrrGuuu",
                 "type": "red_yellow",
                 "from_logic": 10,
                 "to_logic": 0
@@ -2669,7 +2669,7 @@
             {
                 "index": 311,
                 "duration": 3.0,
-                "state": "GrrGrGrrGryGrrr",
+                "state": "grrGrGrrGryGrrr",
                 "type": "yellow",
                 "from_logic": 10,
                 "to_logic": 1,
@@ -2678,7 +2678,7 @@
             {
                 "index": 312,
                 "duration": 2.0,
-                "state": "GrrGrGrrGrrGrrr",
+                "state": "grrGrGrrGrrGrrr",
                 "type": "all_red",
                 "from_logic": 10,
                 "to_logic": 1,
@@ -2687,7 +2687,7 @@
             {
                 "index": 313,
                 "duration": 2.0,
-                "state": "GrrGrGurGrrGruu",
+                "state": "grrGrGurGrrGruu",
                 "type": "red_yellow",
                 "from_logic": 10,
                 "to_logic": 1
@@ -2894,7 +2894,7 @@
             {
                 "index": 337,
                 "duration": 3.0,
-                "state": "yrrGrGrrGrGGrrr",
+                "state": "yrrGrGrrGrgGrrr",
                 "type": "yellow",
                 "from_logic": 10,
                 "to_logic": 11,
@@ -2903,7 +2903,7 @@
             {
                 "index": 338,
                 "duration": 2.0,
-                "state": "rrrGuGrrGrGGrrr",
+                "state": "rrrGuGrrGrgGrrr",
                 "type": "red_yellow",
                 "from_logic": 10,
                 "to_logic": 11
@@ -3153,7 +3153,7 @@
             {
                 "index": 367,
                 "duration": 2.0,
-                "state": "rrrGyGrrGrGGrrr",
+                "state": "rrrGyGrrGrgGrrr",
                 "type": "yellow",
                 "from_logic": 11,
                 "to_logic": 10,
@@ -3162,7 +3162,7 @@
             {
                 "index": 368,
                 "duration": 1.0,
-                "state": "urrGyGrrGrGGrrr",
+                "state": "urrGyGrrGrgGrrr",
                 "type": "overlap_yellow_redyellow",
                 "from_logic": 11,
                 "to_logic": 10,
@@ -3171,7 +3171,7 @@
             {
                 "index": 369,
                 "duration": 1.0,
-                "state": "urrGrGrrGrGGrrr",
+                "state": "urrGrGrrGrgGrrr",
                 "type": "red_yellow",
                 "from_logic": 11,
                 "to_logic": 10

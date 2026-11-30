@@ -81,8 +81,12 @@ class StateTrafficEnv(gym.Env):
         simulation_time=3600,
         traffic_scale=1,
         sumo_config=None,
+        traffic_light_id="3",
     ):
         super(StateTrafficEnv, self).__init__()
+        # The 4-character states map onto the 6 links of junction "3"; address
+        # it by ID, not by its position in traci's ID list.
+        self.traffic_light_id = traffic_light_id
         self.render_mode = render_mode
 
         # define minimum time before next action can be taken (s)
@@ -90,6 +94,7 @@ class StateTrafficEnv(gym.Env):
 
         self.action_space = spaces.Discrete(3)  # 3 main traffic light states
         self.states = STATE_TRAFFIC_STATE_MAP
+        self.transitions = STATE_TRAFFIC_TRANSITION_SEQUENCES
         self.initial_state = 0  # starting with first state 
         self.current_state = self.initial_state
         
@@ -165,16 +170,16 @@ class StateTrafficEnv(gym.Env):
             4: 0,
             5: 0,
         }
-        mapped_phase = [state[traffic_light_idx_correspondence[i]] for i in range(6)]
-        return mapped_phase
+        return "".join(state[traffic_light_idx_correspondence[i]] for i in range(6))
     
     def set_sumo_phase(self, state):
         """
         Sets the SUMO traffic light state to the given state.
         :param state: The state to set.
         """
-        tls = traci.trafficlight.getIDList()    
-        traci.trafficlight.setRedYellowGreenState(tls[3], self._translate_to_sumo_phase(state))
+        traci.trafficlight.setRedYellowGreenState(
+            self.traffic_light_id, self._translate_to_sumo_phase(state)
+        )
 
 
     def _get_obs(self):
@@ -355,11 +360,10 @@ class StateTrafficEnv(gym.Env):
         # get observation
         observation = self._get_obs()
 
-        # check if done
-        done = self.current_step >= self.time_limit
-        # print(f"        [STEP] step={self.current_step} action={action} reward={reward:.3f} done={done}")
+        # the episode length is a time-limit truncation, not a terminal state
+        truncated = self.current_step >= self.time_limit
 
-        return observation, reward, done, False, {}  # info is empty dict
+        return observation, reward, False, truncated, {}
 
     def close(self):
         # Always clean up
@@ -615,9 +619,10 @@ class StateTrafficMOEnv(StateTrafficEnv):
         reward = np.asarray(reward, dtype=np.float32)
 
         observation = self._get_obs()
-        terminated = self.current_step >= self.time_limit
+        # Reaching the episode length is a time-limit truncation, not a terminal state.
+        truncated = self.current_step >= self.time_limit
         info = {
             "elapsed_seconds": elapsed,
             "reward_components": dict(zip(self.reward_components, reward.tolist())),
         }
-        return observation, reward, terminated, False, info
+        return observation, reward, False, truncated, info

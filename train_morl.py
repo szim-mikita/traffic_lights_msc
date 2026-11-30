@@ -16,7 +16,14 @@ from gym_envs.envs.state_traffic_env import (
     MO_REWARD_DEFAULT_SCALES,
     StateTrafficMOEnv,
 )
-from gym_envs.envs.catalogue_morl_env import CatalogueTrafficMOEnv
+from gym_envs.envs.catalogue_morl_env import (
+    REWARD_NORMALIZATIONS,
+    CatalogueTrafficMOEnv,
+)
+
+# Objectives where larger raw values are better; all others are costs whose
+# rewards are non-positive.
+BENEFIT_OBJECTIVES = ("throughput", "average_speed")
 
 
 CATALOGUE_SUMO_DIR = (
@@ -55,6 +62,56 @@ class TrainingProgressWrapper(gym.Wrapper):
             print()
 
 
+class TrafficPCN(PCN):
+    """PCN that skips the library's per-iteration evaluation and saves under one name.
+
+    ``PCN.train`` evaluates ``num_points_pf`` episodes after nearly every
+    iteration even when logging is off, which dominated SUMO run time, and it
+    checkpoints to ``weights/PCN_model.pt`` regardless of the run name.
+    """
+
+    model_name = "PCN_model"
+    _skip_training_evaluation = False
+
+    def train(self, *args, **kwargs):
+        self._skip_training_evaluation = not self.log
+        try:
+            return super().train(*args, **kwargs)
+        finally:
+            self._skip_training_evaluation = False
+
+    def evaluate(self, env, max_return, n=10):
+        if self._skip_training_evaluation:
+            return [], np.empty((0, self.reward_dim)), np.empty(0)
+        return super().evaluate(env, max_return, n=n)
+
+    def save(self, filename: str | None = None, save_dir: str = "weights"):
+        return super().save(filename=filename or self.model_name, save_dir=save_dir)
+
+
+def default_pcn_settings(
+    reward_components, simulation_time: int, min_action_seconds: int = 5
+):
+    """Scale-aware PCN defaults for per-second summed, scaled rewards.
+
+    With ``scaled_sum`` each objective contributes roughly O(1) per simulated
+    second, so returns are O(simulation_time) and the horizon is at most
+    ``simulation_time / min_action_seconds`` actions.
+    """
+    dim = len(reward_components)
+    horizon = max(1.0, simulation_time / min_action_seconds)
+    scaling_factor = [1.0 / simulation_time] * dim + [1.0 / horizon]
+    max_return = [
+        10.0 * simulation_time if name in BENEFIT_OBJECTIVES else 0.0
+        for name in reward_components
+    ]
+    ref_point = [
+        0.0 if name in BENEFIT_OBJECTIVES else -100.0 * simulation_time
+        for name in reward_components
+    ]
+    return scaling_factor, max_return, ref_point
+
+
 def run_train(
     env: gym.Env,
     total_timesteps: int,
@@ -71,6 +128,7 @@ def run_train(
     seed: int,
     model_name: str = "PCN_model",
     results_dir: str | Path = "runs",
+    eval_episodes: int = 10,
 ) -> PCN:
     """Train PCN, saving its policy and a compact training/evaluation record."""
     if initial_episodes < 4:
@@ -85,8 +143,13 @@ def run_train(
     if max_return.shape != (reward_dim,) or ref_point.shape != (reward_dim,):
         raise ValueError(f"max_return and ref_point must each contain {reward_dim} values.")
 
+    # PCN resets the environment without a seed, so seed it once here: this
+    # fixes the whole sequence of generated traffic and random actions.
+    env.reset(seed=seed)
+    env.action_space.seed(seed)
     progress_env = TrainingProgressWrapper(env, total_timesteps)
-    agent = PCN(
+    TrafficPCN.model_name = model_name
+    agent = TrafficPCN(
         env=progress_env,
         scaling_factor=scaling_factor,
         learning_rate=learning_rate,
@@ -109,8 +172,16 @@ def run_train(
     finally:
         progress_env.finish_progress()
     agent.save(filename=model_name)
+    # Only one TraCI connection can be open, so the final evaluation reuses the
+    # training env on its own RNG stream. Held-out traffic is evaluated
+    # separately by compare_morl.py.
+    env.reset(seed=seed + 1_000_003)
+    eval_episodes = min(eval_episodes, len(agent.experience_replay))
+    replay_horizons = [
+        len(episode[2]) for episode in agent._nlargest(eval_episodes)
+    ]
     evaluated_returns, replay_returns, return_distances = agent.evaluate(
-        env, max_return, n=10
+        env, max_return, n=eval_episodes
     )
     results_path = Path(results_dir) / f"{model_name}_results.json"
     results_path.parent.mkdir(parents=True, exist_ok=True)
@@ -129,6 +200,14 @@ def run_train(
             "reward_components": list(env.unwrapped.reward_components),
             "reward_normalization": env.unwrapped.reward_normalization,
             "reward_scales": env.unwrapped.reward_scales.tolist(),
+            "measure_during_transition": getattr(
+                env.unwrapped, "measure_during_transition", None
+            ),
+            "scenario_seeds": (
+                list(env.unwrapped.scenario_seeds)
+                if getattr(env.unwrapped, "scenario_seeds", None)
+                else None
+            ),
         },
         "training": {
             "total_timesteps": total_timesteps,
@@ -148,6 +227,7 @@ def run_train(
             "episodes": len(evaluated_returns),
             "returns": np.asarray(evaluated_returns).tolist(),
             "replay_returns": np.asarray(replay_returns).tolist(),
+            "replay_horizons": replay_horizons,
             "return_distances": np.asarray(return_distances).tolist(),
         },
     }
@@ -166,8 +246,8 @@ def _build_parser() -> argparse.ArgumentParser:
     parser.add_argument(
         "--environment",
         choices=("state", "catalogue"),
-        default="state",
-        help="Use the fixed-config state env or the catalogue-file MORL env.",
+        default="catalogue",
+        help="Use the catalogue-file MORL env (default) or the legacy state env.",
     )
     parser.add_argument(
         "--net-file",
@@ -193,6 +273,21 @@ def _build_parser() -> argparse.ArgumentParser:
     )
     parser.add_argument("--flow-range", type=int, nargs=2, default=(100, 600))
     parser.add_argument(
+        "--scenario-pool",
+        type=int,
+        default=0,
+        help=(
+            "Train on this many fixed generated-traffic scenarios (0 = fresh "
+            "random traffic every episode). PCN assumes near-deterministic "
+            "returns, so a fixed pool keeps its return targets meaningful."
+        ),
+    )
+    parser.add_argument(
+        "--measure-during-transition",
+        action=argparse.BooleanOptionalAction,
+        default=True,
+    )
+    parser.add_argument(
         "--reward-components",
         nargs="+",
         choices=MO_REWARD_COMPONENTS,
@@ -200,8 +295,8 @@ def _build_parser() -> argparse.ArgumentParser:
     )
     parser.add_argument(
         "--reward-normalization",
-        choices=("sum", "average", "normalized_average"),
-        default="normalized_average",
+        choices=REWARD_NORMALIZATIONS,
+        default="scaled_sum",
     )
     parser.add_argument("--reward-scales", type=float, nargs="+", default=None)
     parser.add_argument("--state-penalty-threshold", type=float, default=45.0)
@@ -214,6 +309,7 @@ def _build_parser() -> argparse.ArgumentParser:
     parser.add_argument("--learning-rate", type=float, default=1e-3)
     parser.add_argument("--gamma", type=float, default=1.0)
     parser.add_argument("--seed", type=int, default=42)
+    parser.add_argument("--eval-episodes", type=int, default=10)
     parser.add_argument("--model-name", default="PCN_model")
     parser.add_argument("--results-dir", type=Path, default=Path("runs"))
     parser.add_argument("--scaling-factor", type=float, nargs="+", default=None)
@@ -234,9 +330,12 @@ def main() -> None:
     reward_scales = reward_scales or [
         MO_REWARD_DEFAULT_SCALES[name] for name in args.reward_components
     ]
-    scaling_factor = args.scaling_factor or [1.0] * (reward_dim + 1)
-    max_return = args.max_return or [100.0] * reward_dim
-    ref_point = args.ref_point or [-100.0] * reward_dim
+    default_scaling, default_max_return, default_ref_point = default_pcn_settings(
+        args.reward_components, args.num_seconds
+    )
+    scaling_factor = args.scaling_factor or default_scaling
+    max_return = args.max_return or default_max_return
+    ref_point = args.ref_point or default_ref_point
     for name, values in (
         ("--scaling-factor", scaling_factor),
         ("--max-return", max_return),
@@ -246,10 +345,18 @@ def main() -> None:
         if len(values) != expected:
             raise ValueError(f"{name} needs {expected} values for the selected objectives.")
 
-    if args.environment == "catalogue":
-        if args.sumo_config is not None:
-            raise ValueError("--sumo-config applies only to --environment state.")
-        base_env = CatalogueTrafficMOEnv(
+    if args.scenario_pool < 0:
+        raise ValueError("--scenario-pool must be non-negative.")
+    scenario_seeds = (
+        np.random.default_rng(args.seed)
+        .integers(1, 2**31 - 1, size=args.scenario_pool)
+        .tolist()
+        if args.scenario_pool
+        else None
+    )
+
+    def make_catalogue_env():
+        return CatalogueTrafficMOEnv(
             net_file=args.net_file,
             logic_json_file=args.logic_json_file,
             detector_file=args.detector_file,
@@ -264,7 +371,14 @@ def main() -> None:
             reward_scales=reward_scales,
             state_penalty_threshold=args.state_penalty_threshold,
             state_penalty_growth=args.state_penalty_growth,
+            measure_during_transition=args.measure_during_transition,
+            scenario_seeds=scenario_seeds,
         )
+
+    if args.environment == "catalogue":
+        if args.sumo_config is not None:
+            raise ValueError("--sumo-config applies only to --environment state.")
+        base_env = make_catalogue_env()
     else:
         base_env = StateTrafficMOEnv(
             render_mode=args.render_mode,
@@ -298,6 +412,7 @@ def main() -> None:
             seed=args.seed,
             model_name=args.model_name,
             results_dir=args.results_dir,
+            eval_episodes=args.eval_episodes,
         )
     finally:
         env.close()

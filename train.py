@@ -233,7 +233,9 @@ def run_train(env: SumoRLEnv, agent: DQNAgent, episodes: int, max_steps: int, sa
             next_obs, reward, terminated, truncated, info = env.step(action)
             done = bool(terminated or truncated)
 
-            agent.remember(obs, action, next_obs, float(reward), done)
+            # Bootstrap through time-limit truncations: only a true terminal
+            # state ends the return.
+            agent.remember(obs, action, next_obs, float(reward), bool(terminated))
             loss = agent.train_step()
 
             ep_return += float(reward)
