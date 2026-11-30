@@ -66,6 +66,7 @@ class CompareMORLTests(unittest.TestCase):
                         np.asarray([-1.0, -0.5]),
                         30,
                         [{"time": 0, "state": "GG", "kind": "main"}],
+                        {"mean_queue_vehicles": 1.0},
                     )
                     compare_morl.compare(
                         results_path=results_path,

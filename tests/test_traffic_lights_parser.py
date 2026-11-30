@@ -17,14 +17,14 @@ class TrafficLightsParserTests(unittest.TestCase):
         program = load_traffic_light_program(CATALOGUE_PATH, "R3C2_C")
 
         self.assertEqual(len(program.states), 12)
-        self.assertEqual(program.states[0], "GrrGrGGrrrrGGGG")
+        self.assertEqual(program.states[0], "grrGrGGrrrrGGGG")
         self.assertEqual(len(program.transition_sequences), 132)
         self.assertEqual(
             program.transition_sequences[(0, 1)],
             [
-                (2, "GrrGrGGrrrrGyGG"),
-                (1, "GrrGrGGrurrGyGG"),
-                (1, "GrrGrGGrurrGrGG"),
+                (2, "grrGrGGrrrrGyGG"),
+                (1, "grrGrGGrurrGyGG"),
+                (1, "grrGrGGrurrGrGG"),
             ],
         )
         self.assertEqual(

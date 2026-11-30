@@ -35,7 +35,36 @@ def _evaluation_env(env: gym.Env) -> gym.Env:
     return getattr(env, "evaluation_env", env)
 
 
-class ExploratoryPCN(PCN):
+class _SkipTrainingEvaluationMixin:
+    """Skip the library's in-training evaluation rollouts when logging is off.
+
+    PCN evaluates ``num_points_pf`` episodes after nearly every iteration and
+    LCN every 1% of training, and both write extra checkpoints, even with
+    ``log=False`` when the results are discarded. On SUMO this dominated run
+    time. The final evaluation after training is unaffected.
+    """
+
+    _skip_training_evaluation = False
+
+    def train(self, *args, **kwargs):
+        self._skip_training_evaluation = not self.log
+        try:
+            return super().train(*args, **kwargs)
+        finally:
+            self._skip_training_evaluation = False
+
+    def evaluate(self, env, max_return, n=10):
+        if self._skip_training_evaluation:
+            return [], np.empty((0, self.reward_dim)), np.empty(0)
+        return super().evaluate(env, max_return, n=n)
+
+    def save(self, *args, **kwargs):
+        if self._skip_training_evaluation:
+            return None
+        return super().save(*args, **kwargs)
+
+
+class ExploratoryPCN(_SkipTrainingEvaluationMixin, PCN):
     """PCN with scheduled epsilon exploration during policy rollouts."""
 
     def __init__(
@@ -71,6 +100,16 @@ class ExploratoryPCN(PCN):
             return self.env.action_space.sample()
         self.policy_actions += 1
         return super()._act(obs, desired_return, desired_horizon, eval_mode)
+
+
+class QuietLCN(_SkipTrainingEvaluationMixin, LCN):
+    """LCN without in-training evaluation rollouts and intermediate checkpoints."""
+
+
+def replay_horizons(agent: Any, n: int) -> list[int]:
+    """Lengths (in actions) of the replay episodes PCN/LCN evaluate."""
+    n = min(n, len(agent.experience_replay))
+    return [len(episode[2]) for episode in agent._nlargest(n)]
 
 
 class MORLAdapter(ABC):
@@ -204,6 +243,7 @@ class PCNAdapter(MORLAdapter):
         config: dict[str, Any],
         max_return: np.ndarray,
     ) -> dict[str, Any]:
+        horizons = replay_horizons(agent, config["evaluation_episodes"])
         returns, replay_returns, distances = agent.evaluate(
             env, max_return, n=config["evaluation_episodes"]
         )
@@ -211,6 +251,7 @@ class PCNAdapter(MORLAdapter):
             "episodes": len(returns),
             "returns": np.asarray(returns).tolist(),
             "replay_returns": np.asarray(replay_returns).tolist(),
+            "replay_horizons": horizons,
             "return_distances": np.asarray(distances).tolist(),
         }
 
@@ -226,6 +267,13 @@ class PCNAdapter(MORLAdapter):
         replay_returns = np.asarray(evaluation["replay_returns"], dtype=np.float32)
         if replay_returns.ndim != 2 or replay_returns.shape[0] == 0:
             raise ValueError("PCN results need non-empty replay_returns.")
+        if desired_horizon is None:
+            horizons = evaluation.get("replay_horizons")
+            if not horizons:
+                raise ValueError(
+                    "The results file has no replay_horizons; pass --desired-horizon."
+                )
+            desired_horizon = int(round(float(np.mean(horizons))))
         return {
             "desired_return": replay_returns.mean(axis=0),
             "desired_horizon": desired_horizon,
@@ -288,7 +336,7 @@ class LCNAdapter(PCNAdapter):
     name = "lcn"
 
     def create_agent(self, env: gym.Env, config: dict[str, Any]) -> LCN:
-        return LCN(
+        return QuietLCN(
             env=_NonClosingGymWrapper(env),
             scaling_factor=config["scaling_factor"],
             learning_rate=config["learning_rate"],

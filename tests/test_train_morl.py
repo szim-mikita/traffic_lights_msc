@@ -98,6 +98,17 @@ class TrainMORLTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "between 0 and 1"):
             train_morl.run_train(**train_args, lcn_lambda=1.1)
 
+    def test_default_settings_match_scaled_sum_returns(self):
+        scaling, max_return, ref_point = train_morl.default_morl_settings(
+            ("co2", "throughput"), simulation_time=900
+        )
+        self.assertEqual(len(scaling), 3)
+        self.assertAlmostEqual(scaling[0], 1 / 900)
+        self.assertAlmostEqual(scaling[-1], 1 / 180)
+        self.assertEqual(max_return, [0.0, 9000.0])
+        self.assertEqual(ref_point, [-90000.0, 0.0])
+        self.assertEqual(train_morl.DEFAULT_GAMMA["envelope"], 0.99)
+
     def test_epsilon_schedule_decays_linearly_and_clamps_at_end(self):
         self.assertEqual(_epsilon_at_step(0, 0.2, 0.02, 10), 0.2)
         self.assertAlmostEqual(_epsilon_at_step(5, 0.2, 0.02, 10), 0.11)

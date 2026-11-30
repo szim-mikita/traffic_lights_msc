@@ -15,6 +15,19 @@ from gym_envs.envs.morl_env import TrafficMORLEnv
 from morl_adapters import MORLAdapter, get_adapter
 from train_morl import CATALOGUE_SUMO_DIR
 
+# KPIs measured directly in SUMO every simulated second. They are independent
+# of the reward definition and of action length, so they are the fair basis for
+# comparing a learned policy with the fixed-time plan.
+COMPARISON_KPIS = (
+    "mean_queue_vehicles",
+    "total_waiting_vehicle_seconds",
+    "total_co2_g",
+    "arrived_vehicles",
+    "teleports",
+    "collisions",
+    "vehicles_remaining",
+)
+
 
 def comparison_objectives(components: tuple[str, ...]) -> tuple[str, ...]:
     """Return objectives available to both the learned and native policies."""
@@ -53,6 +66,10 @@ def build_env(
         state_penalty_threshold=environment.get("state_penalty_threshold", 45.0),
         state_penalty_growth=environment.get("state_penalty_steepness", 0.1),
         actuated_max_green_time=environment.get("actuated_max_green_time", 60),
+        # Results written before this option existed did not measure transitions.
+        measure_during_transition=bool(
+            environment.get("measure_during_transition", False)
+        ),
     )
     return mo_gymnasium.wrappers.MORecordEpisodeStatistics(
         gym.wrappers.FlattenObservation(base_env)
@@ -71,7 +88,9 @@ def run_episode(
     program_id: str,
     capture_trace: bool = False,
     reward_components: tuple[str, ...] | None = None,
-) -> tuple[np.ndarray, int, list[dict[str, int | str]] | None]:
+) -> tuple[
+    np.ndarray, int, list[dict[str, int | str]] | None, dict[str, float]
+]:
     env = build_env(results, simulation_time, flow_range, reward_components)
     try:
         base_env = env.unwrapped
@@ -84,6 +103,7 @@ def run_episode(
         elapsed_seconds = 0
         remaining_preference = preference
         done = False
+        kpis: dict[str, float] = {}
         while not done:
             if model is None:
                 observation, reward, terminated, truncated, info = (
@@ -100,8 +120,10 @@ def run_episode(
             episode_return += reward
             elapsed_seconds += info["elapsed_seconds"]
             done = bool(terminated or truncated)
+            if done:
+                kpis = info.get("episode_kpis", dict(base_env.episode_kpis))
         trace = list(base_env.signal_trace) if capture_trace else None
-        return episode_return, elapsed_seconds, trace
+        return episode_return, elapsed_seconds, trace, kpis
     finally:
         env.close()
 
@@ -112,7 +134,7 @@ def compare(
     first_seed: int,
     simulation_time: int | None,
     flow_range: tuple[int, int] | None,
-    desired_horizon: int,
+    desired_horizon: int | None,
     output_dir: Path,
     prefix: str | None,
     program_id: str = "0",
@@ -167,9 +189,11 @@ def compare(
     native_durations = []
     policy_trace = None
     native_trace = None
+    policy_kpis = []
+    native_kpis = []
     for seed in seeds:
         capture_trace = seed == trace_seed
-        episode_return, duration, trace = run_episode(
+        episode_return, duration, trace, kpis = run_episode(
             results,
             model,
             adapter,
@@ -183,9 +207,10 @@ def compare(
         )
         policy_returns.append(episode_return.tolist())
         policy_durations.append(duration)
+        policy_kpis.append(kpis)
         if capture_trace:
             policy_trace = trace
-        episode_return, duration, trace = run_episode(
+        episode_return, duration, trace, kpis = run_episode(
             results,
             None,
             adapter,
@@ -200,6 +225,7 @@ def compare(
         )
         native_returns.append(episode_return.tolist())
         native_durations.append(duration)
+        native_kpis.append(kpis)
         if capture_trace:
             native_trace = trace
 
@@ -231,7 +257,9 @@ def compare(
             "policy_objectives": list(components),
             "shared_objectives": list(shared_components),
             "desired_horizon_steps": (
-                desired_horizon if "desired_horizon" in preference else None
+                float(preference["desired_horizon"])
+                if "desired_horizon" in preference
+                else None
             ),
         },
     }
@@ -256,6 +284,7 @@ def compare(
                 if component not in shared_components
             },
             "elapsed_seconds": policy_durations,
+            "kpis": policy_kpis,
         },
     }
     native_result = {
@@ -266,6 +295,7 @@ def compare(
             "seeds": seeds,
             "returns": native_returns,
             "elapsed_seconds": native_durations,
+            "kpis": native_kpis,
         },
     }
     policy_path.write_text(
@@ -280,7 +310,15 @@ def compare(
         additional_components = [
             component for component in components if component not in shared_components
         ]
-        writer.writerow(["seed", "policy", *shared_components, *additional_components])
+        writer.writerow(
+            [
+                "seed",
+                "policy",
+                *shared_components,
+                *additional_components,
+                *[f"kpi_{name}" for name in COMPARISON_KPIS],
+            ]
+        )
         for index, seed in enumerate(seeds):
             writer.writerow(
                 [
@@ -291,6 +329,7 @@ def compare(
                         policy_returns[index][components.index(component)]
                         for component in additional_components
                     ],
+                    *[policy_kpis[index].get(name, "") for name in COMPARISON_KPIS],
                 ]
             )
             writer.writerow(
@@ -299,6 +338,7 @@ def compare(
                     "Native SUMO fixed-time",
                     *native_returns[index],
                     *["" for _ in additional_components],
+                    *[native_kpis[index].get(name, "") for name in COMPARISON_KPIS],
                 ]
             )
     trace_result = {
@@ -331,6 +371,11 @@ def compare(
             f"{policy_name}-only objective {component}: "
             f"mean return {float(np.mean(values)):.4f}"
         )
+    print(f"Mean SUMO KPIs over paired seeds ({policy_name} | fixed-time):")
+    for name in COMPARISON_KPIS:
+        policy_mean = float(np.mean([e.get(name, np.nan) for e in policy_kpis]))
+        native_mean = float(np.mean([e.get(name, np.nan) for e in native_kpis]))
+        print(f"  {name:32s} {policy_mean:12.2f} | {native_mean:12.2f}")
     print(f"Saved {policy_name} results: {policy_path}")
     print(f"Saved native fixed-time results: {native_path}")
     print(f"Saved paired returns: {csv_path}")
@@ -363,7 +408,12 @@ def main() -> None:
         default=None,
         help="Defaults to the training result's traffic range, or 100-600.",
     )
-    parser.add_argument("--desired-horizon", type=int, default=7)
+    parser.add_argument(
+        "--desired-horizon",
+        type=int,
+        default=None,
+        help="PCN/LCN: defaults to the mean horizon of the saved replay episodes.",
+    )
     parser.add_argument(
         "--weights",
         type=float,
@@ -382,7 +432,7 @@ def main() -> None:
     if (
         args.episodes <= 0
         or (args.num_seconds is not None and args.num_seconds <= 0)
-        or args.desired_horizon <= 0
+        or (args.desired_horizon is not None and args.desired_horizon <= 0)
     ):
         parser.error("--episodes, --num-seconds, and --desired-horizon must be positive.")
     trace_seed = args.trace_seed if args.trace_seed is not None else args.seed

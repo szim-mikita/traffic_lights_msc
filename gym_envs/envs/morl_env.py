@@ -6,6 +6,7 @@ import json
 import os
 import random
 import tempfile
+import warnings
 import xml.etree.ElementTree as ET
 from collections import OrderedDict
 from pathlib import Path
@@ -38,6 +39,26 @@ MO_REWARD_DEFAULT_SCALES = {
 }
 
 MAX_STATE_PENALTY = 100.0
+
+# How the per-second objective values of one action interval become its reward.
+# ``scaled_sum`` (default) and ``sum`` add up every simulated second, so the
+# episode return equals the episode's total cost whatever the number or length
+# of actions. The averaging modes are kept only to reproduce old runs: they make
+# the return depend on the number of actions and reward frequent switching.
+REWARD_NORMALIZATIONS = ("scaled_sum", "sum", "average", "normalized_average")
+AVERAGING_NORMALIZATIONS = ("average", "normalized_average")
+
+EPISODE_KPI_NAMES = (
+    "simulated_seconds",
+    "total_waiting_vehicle_seconds",
+    "mean_queue_vehicles",
+    "total_co2_g",
+    "arrived_vehicles",
+    "departed_vehicles",
+    "teleports",
+    "collisions",
+    "vehicles_remaining",
+)
 
 
 class ExplorationActionSpace(spaces.Discrete):
@@ -97,10 +118,10 @@ class TrafficAgent:
                     (
                         "phase",
                         spaces.Box(
-                            low=0,
-                            high=len(states) - 1,
-                            shape=(1,),
-                            dtype=np.int32,
+                            low=0.0,
+                            high=1.0,
+                            shape=(len(states),),
+                            dtype=np.float32,
                         ),
                     ),
                     (
@@ -137,8 +158,16 @@ class TrafficAgent:
                 ]
             )
         )
+        self._state_positions = {
+            index: position for position, index in enumerate(sorted(states))
+        }
         self.reset_logic()
         self.reset_step_metrics()
+        self.reset_episode_measurements()
+
+    def reset_episode_measurements(self) -> None:
+        """Forget vehicles seen on the approaches (call at every episode start)."""
+        self._previous_lane_vehicles: set[str] = set()
 
     def reset_logic(self) -> None:
         self.current_logic_idx = min(self.states)
@@ -227,18 +256,28 @@ class TrafficAgent:
             for lane in self.incoming_lanes
             for vehicle_id in traci.lane.getLastStepVehicleIDs(lane)
         ]
+        current_lane_vehicles = set(lane_vehicle_ids)
+        # Vehicles that were on an approach lane and have left it entered the
+        # junction: each served vehicle is counted exactly once.
+        served_vehicles = len(self._previous_lane_vehicles - current_lane_vehicles)
+        self._previous_lane_vehicles = current_lane_vehicles
+        if lane_vehicle_ids:
+            average_speed = float(
+                np.mean([traci.vehicle.getSpeed(v) for v in lane_vehicle_ids])
+            )
+        elif self.incoming_lanes:
+            # Empty approaches are free-flowing, not the worst possible state.
+            average_speed = float(
+                np.mean([traci.lane.getMaxSpeed(lane) for lane in self.incoming_lanes])
+            )
+        else:
+            average_speed = 0.0
         self._last_metrics = {
             "co2": -sum(
                 traci.lane.getCO2Emission(lane) for lane in self.incoming_lanes
             ),
-            "throughput": float(
-                sum(vehicle_counts) - sum(halting)
-            ),
-            "average_speed": (
-                float(np.average(speeds, weights=vehicle_counts))
-                if sum(vehicle_counts) > 0
-                else 0.0
-            ),
+            "throughput": float(served_vehicles),
+            "average_speed": average_speed,
             "waiting_time": -(
                 float(
                     np.mean(
@@ -280,8 +319,10 @@ class TrafficAgent:
             ).astype(np.float32)
         if not detector_count:
             flow = speed = occupancy = np.zeros(1, dtype=np.float32)
+        phase = np.zeros(len(self.states), dtype=np.float32)
+        phase[self._state_positions[self.current_logic_idx]] = 1.0
         return {
-            "phase": np.asarray([self.current_logic_idx], dtype=np.int32),
+            "phase": phase,
             "phase_timer": np.asarray(
                 [min(self.phase_timer / 120.0, 1.0)], dtype=np.float32
             ),
@@ -315,23 +356,37 @@ class TrafficMORLEnv(gym.Env):
         random_traffic: bool = True,
         flow_range: tuple[int, int] = (100, 600),
         min_green_time: int = 5,
-        measure_during_transition: bool = False,
+        measure_during_transition: bool = True,
         reward_components: Sequence[str] = ("co2", "time_in_state_penalty"),
-        reward_normalization: str = "normalized_average",
+        reward_normalization: str = "scaled_sum",
         reward_scales: Sequence[float] | None = None,
         state_penalty_threshold: float = 45.0,
         state_penalty_growth: float = 0.1,
         actuated_exploration_probability: float = 0.75,
         actuated_max_green_time: int = 60,
+        scenario_seeds: Sequence[int] | None = None,
     ):
         super().__init__()
         if render_mode not in self.metadata["render_modes"]:
             raise ValueError(f"Unsupported render_mode: {render_mode!r}.")
         if simulation_time <= 0 or min_green_time <= 0:
             raise ValueError("simulation_time and min_green_time must be positive.")
-        if reward_normalization not in ("sum", "average", "normalized_average"):
+        if reward_normalization not in REWARD_NORMALIZATIONS:
             raise ValueError(
-                "reward_normalization must be 'sum', 'average', or 'normalized_average'."
+                f"reward_normalization must be one of {', '.join(REWARD_NORMALIZATIONS)}."
+            )
+        if reward_normalization in AVERAGING_NORMALIZATIONS:
+            warnings.warn(
+                f"reward_normalization={reward_normalization!r} averages over each "
+                "action interval, so episode returns depend on the number of "
+                "actions and favour frequent switching. Use 'scaled_sum'.",
+                stacklevel=2,
+            )
+        if not measure_during_transition:
+            warnings.warn(
+                "measure_during_transition=False hides the cost of yellow/red "
+                "transition seconds from the reward.",
+                stacklevel=2,
             )
         if not reward_components or len(set(reward_components)) != len(reward_components):
             raise ValueError("reward_components must be non-empty and unique.")
@@ -366,6 +421,11 @@ class TrafficMORLEnv(gym.Env):
         self.time_limit = self.simulation_time
         self.random_traffic = random_traffic
         self.flow_range = tuple(map(int, flow_range))
+        self.scenario_seeds = (
+            tuple(int(seed) for seed in scenario_seeds) if scenario_seeds else None
+        )
+        self.current_traffic_seed: int | None = None
+        self.episode_kpis: dict[str, float] = {}
         if (
             len(self.flow_range) != 2
             or self.flow_range[0] <= 0
@@ -593,9 +653,9 @@ class TrafficMORLEnv(gym.Env):
         seed: int | None = None,
     ) -> Path:
         """Write randomized per-incoming-lane trips for the selected junction."""
-        min_flow, max_flow = flow_range or self.flow_range
-        min_flow = max(100, min(int(min_flow), 600))
-        max_flow = max(min_flow, min(int(max_flow), 600))
+        min_flow, max_flow = (int(value) for value in (flow_range or self.flow_range))
+        if min_flow <= 0 or max_flow < min_flow:
+            raise ValueError("flow_range must be a positive (minimum, maximum) pair.")
         duration = int(duration or self.simulation_time)
         rng = random.Random(seed)
         node = self._net.getNode(self.traffic_light_id)
@@ -614,22 +674,19 @@ class TrafficMORLEnv(gym.Env):
                 if not targets:
                     continue
                 flow = rng.randint(min_flow, max_flow)
-                vehicle_count = int(flow * duration / 3600.0)
-                if vehicle_count <= 0:
-                    continue
-                average_gap = duration / vehicle_count
-                for vehicle_index in range(vehicle_count):
-                    depart = vehicle_index * average_gap + rng.uniform(
-                        0.0, average_gap * 0.5
-                    )
+                # Poisson arrivals: exponential headways at the drawn hourly rate.
+                rate = flow / 3600.0
+                depart = rng.expovariate(rate)
+                while depart < duration - 1.0:
                     trips.append(
                         (
-                            min(depart, duration - 1.0),
+                            depart,
                             edge_id,
                             lane.getIndex(),
                             rng.choice(sorted(targets)),
                         )
                     )
+                    depart += rng.expovariate(rate)
         trips.sort(key=lambda trip: trip[0])
         routes = ET.Element("routes")
         ET.SubElement(
@@ -686,6 +743,10 @@ class TrafficMORLEnv(gym.Env):
             "true",
             "--xml-validation",
             "never",
+            "--collision.check-junctions",
+            "true",
+            "--collision.action",
+            "warn",
         ]
         if self.render_mode == "gui":
             args.append("--start")
@@ -699,7 +760,17 @@ class TrafficMORLEnv(gym.Env):
             raise ValueError("traffic_duration must be positive.")
         self.time_limit = duration
         flow_range = tuple(options.get("flow_range", self.flow_range))
-        traffic_seed = int(self.np_random.integers(1, 2**31 - 1))
+        if self.scenario_seeds:
+            # A fixed pool of traffic scenarios: the same seed always gives the
+            # same demand and SUMO randomness, so returns are reproducible.
+            traffic_seed = self.scenario_seeds[
+                int(self.np_random.integers(len(self.scenario_seeds)))
+            ]
+            sumo_seed = traffic_seed
+        else:
+            traffic_seed = int(self.np_random.integers(1, 2**31 - 1))
+            sumo_seed = int(self.np_random.integers(1, 2**31 - 1))
+        self.current_traffic_seed = traffic_seed
         if self.random_traffic:
             route_file = self.generate_random_traffic(
                 flow_range=flow_range, duration=duration, seed=traffic_seed
@@ -711,11 +782,7 @@ class TrafficMORLEnv(gym.Env):
                 "route_file is required when random_traffic is disabled."
             )
 
-        sumo_args = self._sumo_args(
-            route_file,
-            duration,
-            int(self.np_random.integers(1, 2**31 - 1)),
-        )
+        sumo_args = self._sumo_args(route_file, duration, sumo_seed)
         if self.is_running:
             traci.load(sumo_args)
         else:
@@ -728,6 +795,8 @@ class TrafficMORLEnv(gym.Env):
         self.signal_trace = []
         for agent in self.agents.values():
             agent.reset_step_metrics()
+            agent.reset_episode_measurements()
+        self.episode_kpis = {name: 0.0 for name in EPISODE_KPI_NAMES}
         traci.trafficlight.setRedYellowGreenState(
             self.traffic_light_id,
             self.agent.states[self.agent.current_logic_idx],
@@ -735,6 +804,7 @@ class TrafficMORLEnv(gym.Env):
         self._record_signal_state()
         return self.agent.get_observation(), {
             "traffic_light_id": self.traffic_light_id,
+            "traffic_seed": traffic_seed,
             "ready": True,
         }
 
@@ -752,11 +822,72 @@ class TrafficMORLEnv(gym.Env):
             self.current_step += 1
             self.time_in_state = self.agent.phase_timer
             self._record_signal_state()
+            self._record_kpis()
             if include_transition_measurements or not transitioning:
                 metrics = self.agent.collect_measurements()
                 reward_sum += self._reward_for_metrics(metrics)
                 measured_seconds += 1
         return reward_sum, measured_seconds
+
+    def _record_kpis(self) -> None:
+        """Accumulate reward-independent traffic KPIs for every simulated second.
+
+        Learned policies and the fixed-time baseline are judged on these
+        values, so comparisons do not depend on the reward definition or on
+        how long each action lasts.
+        """
+        lanes = self.agent.incoming_lanes
+        halting = sum(traci.lane.getLastStepHaltingNumber(lane) for lane in lanes)
+        kpis = self.episode_kpis
+        kpis["simulated_seconds"] += 1
+        kpis["total_waiting_vehicle_seconds"] += halting
+        kpis["mean_queue_vehicles"] = (
+            kpis["total_waiting_vehicle_seconds"] / kpis["simulated_seconds"]
+        )
+        kpis["total_co2_g"] += (
+            sum(traci.lane.getCO2Emission(lane) for lane in lanes) / 1000.0
+        )
+        kpis["arrived_vehicles"] += traci.simulation.getArrivedNumber()
+        kpis["departed_vehicles"] += traci.simulation.getDepartedNumber()
+        kpis["teleports"] += traci.simulation.getStartingTeleportNumber()
+        kpis["collisions"] += traci.simulation.getCollidingVehiclesNumber()
+        kpis["vehicles_remaining"] = traci.simulation.getMinExpectedNumber()
+
+    def _finalise_reward(
+        self, reward_sum: np.ndarray, measured_seconds: int
+    ) -> np.ndarray:
+        if self.reward_normalization == "scaled_sum":
+            reward = reward_sum / self.reward_scales
+        elif self.reward_normalization == "sum":
+            reward = reward_sum
+        else:
+            average_reward = reward_sum / measured_seconds
+            reward = (
+                average_reward / self.reward_scales
+                if self.reward_normalization == "normalized_average"
+                else average_reward
+            )
+        return np.asarray(reward, dtype=np.float32)
+
+    def _episode_end(self) -> tuple[bool, bool]:
+        """Return (terminated, truncated): the horizon is a time-limit truncation."""
+        truncated = self.current_step >= self.time_limit
+        terminated = (
+            not truncated and traci.simulation.getMinExpectedNumber() <= 0
+        )
+        return terminated, truncated
+
+    def _step_result(self, reward: np.ndarray, info: dict):
+        terminated, truncated = self._episode_end()
+        if terminated or truncated:
+            info["episode_kpis"] = dict(self.episode_kpis)
+        return (
+            self.agent.get_observation(),
+            reward,
+            bool(terminated),
+            bool(truncated),
+            info,
+        )
 
     def _record_signal_state(self) -> None:
         if self.record_signal_trace:
@@ -850,6 +981,7 @@ class TrafficMORLEnv(gym.Env):
             was_main_phase = is_main
             self.time_in_state = self.agent.phase_timer
             self._record_signal_state()
+            self._record_kpis()
             if self.measure_during_transition or is_main:
                 reward_sum += self._reward_for_metrics(
                     self.agent.collect_measurements()
@@ -882,17 +1014,7 @@ class TrafficMORLEnv(gym.Env):
 
         if measured_seconds == 0:
             raise RuntimeError("No simulation seconds were measured for this action.")
-        average_reward = reward_sum / measured_seconds
-        if self.reward_normalization == "sum":
-            reward = reward_sum
-        elif self.reward_normalization == "normalized_average":
-            reward = average_reward / self.reward_scales
-        else:
-            reward = average_reward
-        reward = np.asarray(reward, dtype=np.float32)
-        terminated = self.current_step >= self.time_limit
-        if not terminated:
-            terminated = traci.simulation.getMinExpectedNumber() <= 0
+        reward = self._finalise_reward(reward_sum, measured_seconds)
         info = {
             "elapsed_seconds": elapsed_seconds,
             "measured_seconds": measured_seconds,
@@ -902,7 +1024,7 @@ class TrafficMORLEnv(gym.Env):
                 zip(self.reward_components, reward.tolist())
             ),
         }
-        return self.agent.get_observation(), reward, bool(terminated), False, info
+        return self._step_result(reward, info)
 
     def step(self, action):
         if not self.is_running:
@@ -970,17 +1092,7 @@ class TrafficMORLEnv(gym.Env):
         if measured_seconds == 0:
             raise RuntimeError("No simulation seconds were measured for this action.")
 
-        average_reward = total_reward / measured_seconds
-        if self.reward_normalization == "sum":
-            reward = total_reward
-        elif self.reward_normalization == "normalized_average":
-            reward = average_reward / self.reward_scales
-        else:
-            reward = average_reward
-        reward = np.asarray(reward, dtype=np.float32)
-        terminated = self.current_step >= self.time_limit
-        if not terminated:
-            terminated = traci.simulation.getMinExpectedNumber() <= 0
+        reward = self._finalise_reward(total_reward, measured_seconds)
         info = {
             "elapsed_seconds": elapsed_seconds,
             "measured_seconds": measured_seconds,
@@ -989,7 +1101,7 @@ class TrafficMORLEnv(gym.Env):
                 zip(self.reward_components, reward.tolist())
             ),
         }
-        return self.agent.get_observation(), reward, bool(terminated), False, info
+        return self._step_result(reward, info)
 
     def activate_fixed_time_program(self, program_id: str = "0") -> None:
         """Return the selected light to a SUMO-defined signal program."""
@@ -1045,17 +1157,7 @@ class TrafficMORLEnv(gym.Env):
             include_transition_measurements=True,
             update_signal=False,
         )
-        average_reward = reward_sum / measured_seconds
-        if self.reward_normalization == "sum":
-            reward = reward_sum
-        elif self.reward_normalization == "normalized_average":
-            reward = average_reward / self.reward_scales
-        else:
-            reward = average_reward
-        reward = np.asarray(reward, dtype=np.float32)
-        terminated = self.current_step >= self.time_limit
-        if not terminated:
-            terminated = traci.simulation.getMinExpectedNumber() <= 0
+        reward = self._finalise_reward(reward_sum, measured_seconds)
         info = {
             "elapsed_seconds": seconds,
             "measured_seconds": measured_seconds,
@@ -1065,7 +1167,7 @@ class TrafficMORLEnv(gym.Env):
                 zip(self.reward_components, reward.tolist())
             ),
         }
-        return self.agent.get_observation(), reward, bool(terminated), False, info
+        return self._step_result(reward, info)
 
     def close(self) -> None:
         if self.is_running:

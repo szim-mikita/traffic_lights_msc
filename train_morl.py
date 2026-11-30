@@ -14,6 +14,7 @@ import numpy as np
 from gym_envs.envs.morl_env import (
     MO_REWARD_COMPONENTS,
     MO_REWARD_DEFAULT_SCALES,
+    REWARD_NORMALIZATIONS,
     ExplorationActionSpace,
     TrafficMORLEnv,
 )
@@ -23,6 +24,37 @@ from morl_adapters import ADAPTERS, ExploratoryPCN, get_adapter
 CATALOGUE_SUMO_DIR = (
     Path(__file__).resolve().parent / "sumo_files" / "AI_agens_konyvtar"
 )
+
+# Objectives where larger raw values are better; all others are costs whose
+# rewards are non-positive.
+BENEFIT_OBJECTIVES = ("throughput", "average_speed")
+
+# Return-conditioned methods use undiscounted returns; value-based Envelope
+# needs gamma < 1 over hundreds of actions.
+DEFAULT_GAMMA = {"pcn": 1.0, "lcn": 1.0, "envelope": 0.99}
+
+
+def default_morl_settings(
+    reward_components, simulation_time: int, min_action_seconds: int = 5
+):
+    """Scale-aware defaults for per-second summed, scaled rewards.
+
+    With ``scaled_sum`` each objective contributes roughly O(1) per simulated
+    second, so returns are O(simulation_time) and an episode has at most
+    ``simulation_time / min_action_seconds`` actions.
+    """
+    dim = len(reward_components)
+    horizon = max(1.0, simulation_time / min_action_seconds)
+    scaling_factor = [1.0 / simulation_time] * dim + [1.0 / horizon]
+    max_return = [
+        10.0 * simulation_time if name in BENEFIT_OBJECTIVES else 0.0
+        for name in reward_components
+    ]
+    ref_point = [
+        0.0 if name in BENEFIT_OBJECTIVES else -100.0 * simulation_time
+        for name in reward_components
+    ]
+    return scaling_factor, max_return, ref_point
 
 
 class TrainingProgressWrapper(gym.Wrapper):
@@ -163,6 +195,9 @@ def run_train(
         )
         progress_env.action_space.reset_sample_counts()
     progress_env.action_space.seed(seed)
+    # The algorithms reset the environment without a seed, so seed it once
+    # here: this fixes the whole sequence of generated traffic.
+    env.reset(seed=seed)
     config = {
         "total_timesteps": total_timesteps,
         "scaling_factor": scaling_factor,
@@ -195,6 +230,9 @@ def run_train(
     finally:
         progress_env.finish_progress()
     relative_model_path = adapter.save(agent, model_name)
+    # Final evaluation on its own RNG stream. Held-out traffic is evaluated
+    # separately by compare_morl.py.
+    env.reset(seed=seed + 1_000_003)
     evaluation = adapter.evaluate(agent, env, config, max_return)
     created_at = datetime.now(timezone.utc)
     results_path = (
@@ -256,6 +294,14 @@ def run_train(
             "reward_components": list(env.unwrapped.reward_components),
             "reward_normalization": env.unwrapped.reward_normalization,
             "reward_scales": env.unwrapped.reward_scales.tolist(),
+            "measure_during_transition": getattr(
+                env.unwrapped, "measure_during_transition", None
+            ),
+            "scenario_seeds": (
+                list(env.unwrapped.scenario_seeds)
+                if getattr(env.unwrapped, "scenario_seeds", None)
+                else None
+            ),
             "min_green_time": getattr(env.unwrapped, "min_green_time", None),
             "state_penalty_threshold": getattr(
                 env.unwrapped, "state_penalty_threshold", None
@@ -310,6 +356,21 @@ def _build_parser() -> argparse.ArgumentParser:
     )
     parser.add_argument("--flow-range", type=int, nargs=2, default=(100, 600))
     parser.add_argument(
+        "--scenario-pool",
+        type=int,
+        default=0,
+        help=(
+            "Train on this many fixed generated-traffic scenarios (0 = fresh "
+            "random traffic every episode). PCN/LCN assume near-deterministic "
+            "returns, so a fixed pool keeps their return targets meaningful."
+        ),
+    )
+    parser.add_argument(
+        "--measure-during-transition",
+        action=argparse.BooleanOptionalAction,
+        default=True,
+    )
+    parser.add_argument(
         "--reward-components",
         nargs="+",
         choices=MO_REWARD_COMPONENTS,
@@ -317,8 +378,8 @@ def _build_parser() -> argparse.ArgumentParser:
     )
     parser.add_argument(
         "--reward-normalization",
-        choices=("sum", "average", "normalized_average"),
-        default="normalized_average",
+        choices=REWARD_NORMALIZATIONS,
+        default="scaled_sum",
     )
     parser.add_argument("--reward-scales", type=float, nargs="+", default=None)
     parser.add_argument("--state-penalty-threshold", type=float, default=45.0)
@@ -339,7 +400,12 @@ def _build_parser() -> argparse.ArgumentParser:
     parser.add_argument("--batch-size", type=int, default=64)
     parser.add_argument("--hidden-dim", type=int, default=64)
     parser.add_argument("--learning-rate", type=float, default=1e-3)
-    parser.add_argument("--gamma", type=float, default=1.0)
+    parser.add_argument(
+        "--gamma",
+        type=float,
+        default=None,
+        help="Defaults to 1.0 for PCN/LCN and 0.99 for Envelope.",
+    )
     parser.add_argument("--epsilon-start", type=float, default=0.2)
     parser.add_argument("--epsilon-end", type=float, default=0.02)
     parser.add_argument("--epsilon-decay-steps", type=int, default=None)
@@ -382,9 +448,22 @@ def main() -> None:
     reward_scales = reward_scales or [
         MO_REWARD_DEFAULT_SCALES[name] for name in args.reward_components
     ]
-    scaling_factor = args.scaling_factor or [1.0] * (reward_dim + 1)
-    max_return = args.max_return or [100.0] * reward_dim
-    ref_point = args.ref_point or [-100.0] * reward_dim
+    default_scaling, default_max_return, default_ref_point = default_morl_settings(
+        args.reward_components, args.num_seconds
+    )
+    scaling_factor = args.scaling_factor or default_scaling
+    max_return = args.max_return or default_max_return
+    ref_point = args.ref_point or default_ref_point
+    gamma = args.gamma if args.gamma is not None else DEFAULT_GAMMA[args.algorithm]
+    if args.scenario_pool < 0:
+        raise ValueError("--scenario-pool must be non-negative.")
+    scenario_seeds = (
+        np.random.default_rng(args.seed)
+        .integers(1, 2**31 - 1, size=args.scenario_pool)
+        .tolist()
+        if args.scenario_pool
+        else None
+    )
     for name, values in (
         ("--scaling-factor", scaling_factor),
         ("--max-return", max_return),
@@ -411,6 +490,8 @@ def main() -> None:
         state_penalty_growth=args.state_penalty_growth,
         actuated_exploration_probability=args.actuated_exploration_probability,
         actuated_max_green_time=args.actuated_max_green_time,
+        measure_during_transition=args.measure_during_transition,
+        scenario_seeds=scenario_seeds,
     )
     env = mo_gymnasium.wrappers.MORecordEpisodeStatistics(
         gym.wrappers.FlattenObservation(base_env)
@@ -429,7 +510,7 @@ def main() -> None:
             batch_size=args.batch_size,
             hidden_dim=args.hidden_dim,
             learning_rate=args.learning_rate,
-            gamma=args.gamma,
+            gamma=gamma,
             seed=args.seed,
             model_name=args.model_name or f"{args.algorithm.upper()}_model",
             results_dir=args.results_dir,
