@@ -21,10 +21,20 @@ Usage (from the repository root):
 
 Outputs go to runs/ablation/: logs/, pareto/, summary.csv, summary.md, summary.png.
 Follow training live with: python tools/watch_runs.py
+
+Weights & Biases (on by default, --no-wandb to switch off): project
+"traffic-lights-morl-ablation" with one group per configuration. Each model
+gets a "train" run (per-episode returns and SUMO KPIs) and an "evaluate" run
+(points table, front plot, best point vs fixed-time); a final "summary" run
+holds the comparison table and plot. Without a W&B login (wandb login) the
+runs are written offline to runs/ablation/wandb and can be uploaded later
+with tools/wandb_sync_ablation.sh.
 """
 
 import argparse
 import json
+import netrc
+import os
 import subprocess
 import sys
 from concurrent.futures import ThreadPoolExecutor
@@ -79,6 +89,60 @@ def run_name(config, seed):
     return f"ABL_{config}_seed{seed}"
 
 
+WANDB = {"enabled": False, "project": None, "entity": None}
+
+
+def wandb_logged_in():
+    if os.environ.get("WANDB_API_KEY"):
+        return True
+    try:
+        return netrc.netrc().authenticators("api.wandb.ai") is not None
+    except (FileNotFoundError, netrc.NetrcParseError):
+        return False
+
+
+def setup_wandb(project, entity):
+    """Turn W&B on; go offline (no prompt) when this machine is not logged in."""
+    WANDB.update(enabled=True, project=project, entity=entity)
+    os.environ["WANDB_DIR"] = str(OUT)
+    os.environ["WANDB_SILENT"] = "true"
+    if not wandb_logged_in():
+        os.environ["WANDB_MODE"] = "offline"
+        print("W&B: not logged in on this machine; logging offline to "
+              f"{OUT / 'wandb'}. Upload later: tools/wandb_sync_ablation.sh")
+        return
+    try:
+        import wandb
+
+        api = wandb.Api()
+        owner = entity or api.default_entity
+        if not any(p.name == project for p in api.projects(owner)):
+            api.create_project(project, owner)
+        print(f"W&B: logging to https://wandb.ai/{owner}/{project}")
+    except Exception as error:  # the runs create the project anyway
+        print(f"W&B: could not prepare the project ({error}); runs will create it.")
+
+
+def wandb_args(config, seed):
+    if not WANDB["enabled"]:
+        return []
+    args = ["--wandb", "--wandb-project", WANDB["project"], "--wandb-group", config,
+            "--wandb-tags", "ablation", config, f"seed{seed}",
+            "--wandb-notes", f"Ablation: config '{config}', training seed {seed}."]
+    if WANDB["entity"]:
+        args += ["--wandb-entity", WANDB["entity"]]
+    return args
+
+
+def log_to_wandb(mode, *extra):
+    if not WANDB["enabled"]:
+        return
+    command = [sys.executable, "tools/wandb_log_eval.py", mode, "--project", WANDB["project"], *extra]
+    if WANDB["entity"]:
+        command += ["--entity", WANDB["entity"]]
+    subprocess.run(command, cwd=ROOT, check=False)
+
+
 def run_one(config, seed, steps, eval_seeds, points):
     name = run_name(config, seed)
     log = OUT / "logs" / f"{name}.log"
@@ -87,7 +151,8 @@ def run_one(config, seed, steps, eval_seeds, points):
     with log.open("w") as handle:
         train = subprocess.run(
             [python, "-u", "train_morl.py", "--model-name", name, "--seed", str(seed),
-             "--total-timesteps", str(steps), *config_args(config, steps)],
+             "--total-timesteps", str(steps), *config_args(config, steps),
+             *wandb_args(config, seed)],
             cwd=ROOT, stdout=handle, stderr=subprocess.STDOUT,
         )
         if train.returncode:
@@ -99,7 +164,13 @@ def run_one(config, seed, steps, eval_seeds, points):
              "--output-dir", str(OUT / "pareto")],
             cwd=ROOT, stdout=handle, stderr=subprocess.STDOUT,
         )
-    return name, "ok" if evaluation.returncode == 0 else f"evaluation failed (see {log})"
+    if evaluation.returncode:
+        return name, f"evaluation failed (see {log})"
+    front = OUT / "pareto" / f"{name}_pareto_front"
+    log_to_wandb("pareto", "--json", f"{front}.json", "--png", f"{front}.png",
+                 "--group", config, "--name", f"{name}-eval",
+                 "--tags", "ablation", config, f"seed{seed}")
+    return name, "ok"
 
 
 def summarise(configs, seeds):
@@ -180,6 +251,7 @@ def summarise(configs, seeds):
     fig.tight_layout()
     fig.savefig(OUT / "summary.png", dpi=150)
     print(f"Saved {OUT / 'summary.md'}, summary.csv and summary.png")
+    log_to_wandb("summary", "--folder", str(OUT), "--tags", "ablation", "summary")
 
 
 def main():
@@ -191,7 +263,13 @@ def main():
     parser.add_argument("--points", type=int, default=11)
     parser.add_argument("--parallel", type=int, default=8, help="Runs at the same time.")
     parser.add_argument("--summary-only", action="store_true")
+    parser.add_argument("--wandb", action=argparse.BooleanOptionalAction, default=True,
+                        help="Log to Weights & Biases (offline if not logged in).")
+    parser.add_argument("--wandb-project", default="traffic-lights-morl-ablation")
+    parser.add_argument("--wandb-entity", default=None)
     args = parser.parse_args()
+    if args.wandb:
+        setup_wandb(args.wandb_project, args.wandb_entity)
 
     if not args.summary_only:
         jobs = [(c, s) for c in args.configs for s in args.seeds]

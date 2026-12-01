@@ -556,6 +556,9 @@ def _build_parser() -> argparse.ArgumentParser:
     parser.add_argument("--wandb-project", default="traffic-lights-morl")
     parser.add_argument("--wandb-entity", default=None)
     parser.add_argument("--wandb-group", default=None)
+    parser.add_argument("--wandb-tags", nargs="+", default=None)
+    parser.add_argument("--wandb-job-type", default="train")
+    parser.add_argument("--wandb-notes", default=None)
     parser.add_argument(
         "--sumo-backend",
         choices=SUMO_BACKENDS,
@@ -647,6 +650,9 @@ def main() -> None:
             entity=args.wandb_entity,
             group=args.wandb_group,
             name=model_name,
+            job_type=args.wandb_job_type,
+            tags=args.wandb_tags,
+            notes=args.wandb_notes,
             config={
                 key: (str(value) if isinstance(value, Path) else value)
                 for key, value in vars(args).items()
