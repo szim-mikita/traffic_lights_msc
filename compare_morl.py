@@ -11,9 +11,12 @@ import gymnasium as gym
 import mo_gymnasium
 import numpy as np
 
-from gym_envs.envs.morl_env import TrafficMORLEnv
+from gym_envs.envs.morl_env import DEFAULT_SUMO_BACKEND, SUMO_BACKENDS, TrafficMORLEnv
 from morl_adapters import MORLAdapter, get_adapter
 from train_morl import CATALOGUE_SUMO_DIR
+
+# SUMO backend for every environment this script builds (see --sumo-backend).
+SUMO_BACKEND = DEFAULT_SUMO_BACKEND
 
 # KPIs measured directly in SUMO every simulated second. They are independent
 # of the reward definition and of action length, so they are the fair basis for
@@ -70,6 +73,7 @@ def build_env(
         measure_during_transition=bool(
             environment.get("measure_during_transition", False)
         ),
+        sumo_backend=SUMO_BACKEND,
     )
     return mo_gymnasium.wrappers.MORecordEpisodeStatistics(
         gym.wrappers.FlattenObservation(base_env)
@@ -422,6 +426,12 @@ def main() -> None:
         help="Objective weights for algorithms that select by preference weights.",
     )
     parser.add_argument("--program-id", default="0")
+    parser.add_argument(
+        "--sumo-backend",
+        choices=SUMO_BACKENDS,
+        default=DEFAULT_SUMO_BACKEND,
+        help="traci (socket, default) or libsumo (in-process, faster).",
+    )
     parser.add_argument("--output-dir", type=Path, default=Path("runs"))
     parser.add_argument(
         "--prefix",
@@ -435,6 +445,8 @@ def main() -> None:
         or (args.desired_horizon is not None and args.desired_horizon <= 0)
     ):
         parser.error("--episodes, --num-seconds, and --desired-horizon must be positive.")
+    global SUMO_BACKEND
+    SUMO_BACKEND = args.sumo_backend
     trace_seed = args.trace_seed if args.trace_seed is not None else args.seed
     if not args.seed <= trace_seed < args.seed + args.episodes:
         parser.error("--trace-seed must be included in the evaluated seed range.")

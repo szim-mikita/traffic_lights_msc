@@ -30,13 +30,16 @@ KPI_FOR_COMPONENT = {
 }
 
 
-def run(policy: str, seed: int, num_seconds: int) -> tuple[np.ndarray, dict]:
+def run(
+    policy: str, seed: int, num_seconds: int, sumo_backend: str = "traci"
+) -> tuple[np.ndarray, dict]:
     env = TrafficMORLEnv(
         ASSETS / "mega_catalogue_final.net.xml",
         ASSETS / "traffic_lights.json",
         ASSETS / "mega_catalogue_final.detectors.add.xml",
         simulation_time=num_seconds,
         reward_components=COMPONENTS,
+        sumo_backend=sumo_backend,
     )
     try:
         env.reset(seed=seed)
@@ -62,12 +65,16 @@ def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--seeds", type=int, nargs="+", default=[1, 2, 3])
     parser.add_argument("--num-seconds", type=int, default=900)
+    parser.add_argument("--sumo-backend", choices=("traci", "libsumo"), default="traci")
     args = parser.parse_args()
 
     policies = ("always_switch", "never_switch", "fixed_time")
     disagreements = 0
     for seed in args.seeds:
-        results = {policy: run(policy, seed, args.num_seconds) for policy in policies}
+        results = {
+            policy: run(policy, seed, args.num_seconds, args.sumo_backend)
+            for policy in policies
+        }
         print(f"seed {seed}")
         for policy, (ret, kpis) in results.items():
             print(

@@ -40,6 +40,34 @@ MO_REWARD_DEFAULT_SCALES = {
 
 MAX_STATE_PENALTY = 100.0
 
+# SUMO connection backend. ``traci`` talks to a separate SUMO process over a
+# socket (needed for sumo-gui); ``libsumo`` runs SUMO inside this Python
+# process with the same API and is much faster. All SUMO calls in this module
+# go through the module-level name ``traci``, which ``set_sumo_backend``
+# rebinds. Only one simulation can be open at a time either way.
+SUMO_BACKENDS = ("traci", "libsumo")
+DEFAULT_SUMO_BACKEND = os.environ.get("SUMO_BACKEND", "traci")
+_traci_module = traci
+
+
+def set_sumo_backend(name: str):
+    """Select the module used for all SUMO calls and return it."""
+    global traci
+    if name not in SUMO_BACKENDS:
+        raise ValueError(f"sumo_backend must be one of {', '.join(SUMO_BACKENDS)}.")
+    if name == "libsumo":
+        try:
+            import libsumo
+        except ImportError as error:
+            raise ImportError(
+                "sumo_backend='libsumo' needs the libsumo package matching the "
+                "installed SUMO version (pip install libsumo==<SUMO version>)."
+            ) from error
+        traci = libsumo
+    else:
+        traci = _traci_module
+    return traci
+
 # How the per-second objective values of one action interval become its reward.
 # ``scaled_sum`` (default) and ``sum`` add up every simulated second, so the
 # episode return equals the episode's total cost whatever the number or length
@@ -365,8 +393,13 @@ class TrafficMORLEnv(gym.Env):
         actuated_exploration_probability: float = 0.75,
         actuated_max_green_time: int = 60,
         scenario_seeds: Sequence[int] | None = None,
+        sumo_backend: str | None = None,
     ):
         super().__init__()
+        self.sumo_backend = sumo_backend or DEFAULT_SUMO_BACKEND
+        if self.sumo_backend == "libsumo" and render_mode == "gui":
+            raise ValueError("render_mode='gui' needs sumo_backend='traci'.")
+        set_sumo_backend(self.sumo_backend)
         if render_mode not in self.metadata["render_modes"]:
             raise ValueError(f"Unsupported render_mode: {render_mode!r}.")
         if simulation_time <= 0 or min_green_time <= 0:
@@ -582,11 +615,12 @@ class TrafficMORLEnv(gym.Env):
             main_phase_indices[state_idx] = len(phases)
             phase_metadata[len(phases)] = (state_idx, state_idx, True)
             phases.append(
+                # Positional arguments: libsumo's Phase takes no keywords.
                 traci.trafficlight.Phase(
-                    duration=self.min_green_time,
-                    state=self.agent.states[state_idx],
-                    minDur=self.min_green_time,
-                    maxDur=self.actuated_max_green_time,
+                    self.min_green_time,
+                    self.agent.states[state_idx],
+                    self.min_green_time,
+                    self.actuated_max_green_time,
                 )
             )
             transition = self.agent.transitions.get((state_idx, next_idx))
@@ -598,10 +632,10 @@ class TrafficMORLEnv(gym.Env):
             for duration, signal_state in transition:
                 phase_metadata[len(phases)] = (state_idx, next_idx, False)
                 phases.append(
-                    traci.trafficlight.Phase(
-                        duration=duration,
-                        state=signal_state,
-                    )
+                    # Fixed-length intergreen: minDur = maxDur = duration. libsumo
+                    # does not default them to the duration, and an actuated
+                    # program would otherwise cut the yellow/red short.
+                    traci.trafficlight.Phase(duration, signal_state, duration, duration)
                 )
 
         logic = traci.trafficlight.Logic(
@@ -609,12 +643,13 @@ class TrafficMORLEnv(gym.Env):
             traci.constants.TRAFFICLIGHT_TYPE_ACTUATED,
             0,
             phases,
-            {
-                "max-gap": "3",
-                "detector-gap": "2",
-                "passing-time": "2",
-            },
         )
+        # Set after construction: libsumo's Logic ignores a subParameter argument.
+        logic.subParameter = {
+            "max-gap": "3",
+            "detector-gap": "2",
+            "passing-time": "2",
+        }
         return logic, main_phase_indices, phase_metadata
 
     def _read_catalogue_light_ids(self) -> list[str]:

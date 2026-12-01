@@ -575,6 +575,18 @@ class TrafficMORLEnvTests(unittest.TestCase):
             self.assertEqual(fixed, state)
             self.assertEqual(unresolved, [])
 
+    def test_sumo_backend_is_selectable_and_defaults_to_traci(self):
+        import traci as traci_module
+
+        try:
+            self.assertIs(morl_env.set_sumo_backend("traci"), traci_module)
+            with self.assertRaises(ValueError):
+                morl_env.set_sumo_backend("unknown")
+            with self.assertRaises(ValueError):
+                self._make_env(render_mode="gui", sumo_backend="libsumo")
+        finally:
+            morl_env.set_sumo_backend("traci")
+
     def test_gui_mode_starts_sumo_without_manual_play(self):
         env = self._make_env(render_mode="gui")
         try:

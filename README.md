@@ -27,6 +27,21 @@ holds the selected main green for at least five seconds before the next
 decision. This is simulation behavior, not a real-world signal-safety
 certification.
 
+### Faster simulation with libsumo (optional)
+
+By default the environment talks to SUMO through TraCI (a separate SUMO
+process over a socket). `--sumo-backend libsumo` runs SUMO inside the Python
+process instead: same results, roughly 15-25x faster on this junction, but no
+SUMO-GUI. Install the libsumo wheel that matches the SUMO version:
+
+```bash
+pip install libsumo==1.28.0   # same version as `sumo --version`
+python3 train_morl.py --sumo-backend libsumo ...
+python3 compare_morl.py runs/<date>/<run>_results.json --sumo-backend libsumo
+```
+
+The default can also be set with `export SUMO_BACKEND=libsumo`.
+
 ## Train
 
 Train against the catalogue:

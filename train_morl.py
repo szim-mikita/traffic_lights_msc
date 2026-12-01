@@ -12,9 +12,11 @@ import mo_gymnasium
 import numpy as np
 
 from gym_envs.envs.morl_env import (
+    DEFAULT_SUMO_BACKEND,
     MO_REWARD_COMPONENTS,
     MO_REWARD_DEFAULT_SCALES,
     REWARD_NORMALIZATIONS,
+    SUMO_BACKENDS,
     ExplorationActionSpace,
     TrafficMORLEnv,
 )
@@ -281,6 +283,7 @@ def run_train(
             "traffic_light_id": getattr(env.unwrapped, "traffic_light_id", None),
             "simulation_time": getattr(env.unwrapped, "simulation_time", None),
             "random_traffic": getattr(env.unwrapped, "random_traffic", None),
+            "sumo_backend": getattr(env.unwrapped, "sumo_backend", None),
             "route_file": (
                 str(env.unwrapped.route_file)
                 if getattr(env.unwrapped, "route_file", None) is not None
@@ -434,6 +437,16 @@ def _build_parser() -> argparse.ArgumentParser:
     parser.add_argument("--max-return", type=float, nargs="+", default=None)
     parser.add_argument("--ref-point", type=float, nargs="+", default=None)
     parser.add_argument("--render-mode", choices=["console", "gui"], default="console")
+    parser.add_argument(
+        "--sumo-backend",
+        choices=SUMO_BACKENDS,
+        default=DEFAULT_SUMO_BACKEND,
+        help=(
+            "traci: separate SUMO process over a socket (works with the GUI); "
+            "libsumo: SUMO inside this process, much faster, no GUI. "
+            "Default from the SUMO_BACKEND environment variable, else traci."
+        ),
+    )
     return parser
 
 
@@ -492,6 +505,7 @@ def main() -> None:
         actuated_max_green_time=args.actuated_max_green_time,
         measure_during_transition=args.measure_during_transition,
         scenario_seeds=scenario_seeds,
+        sumo_backend=args.sumo_backend,
     )
     env = mo_gymnasium.wrappers.MORecordEpisodeStatistics(
         gym.wrappers.FlattenObservation(base_env)
