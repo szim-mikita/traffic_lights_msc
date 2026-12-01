@@ -222,6 +222,8 @@ tools/run_ablation.sh                      # в фоне, по умолчани�
 tools/run_ablation.sh --configs base smdp --seeds 42 43 44 45 46
 python tools/watch_runs.py                 # наблюдение в реальном времени
 python tools/ablation.py --summary-only    # сводка: runs/ablation/summary.*
+wandb login                                # один раз; проект W&B: traffic-lights-morl-ablation
+tools/wandb_sync_ablation.sh               # загрузить офлайн-запуски позже
 \end{verbatim}
 
 \end{document}

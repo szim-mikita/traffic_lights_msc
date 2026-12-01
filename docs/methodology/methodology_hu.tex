@@ -222,6 +222,8 @@ tools/run_ablation.sh                      # háttérben, alapból 7 beállítá
 tools/run_ablation.sh --configs base smdp --seeds 42 43 44 45 46
 python tools/watch_runs.py                 # élő követés
 python tools/ablation.py --summary-only    # összesítés: runs/ablation/summary.*
+wandb login                                # egyszer; W&B projekt: traffic-lights-morl-ablation
+tools/wandb_sync_ablation.sh               # offline futások feltöltése utólag
 \end{verbatim}
 
 \end{document}

@@ -221,6 +221,8 @@ tools/run_ablation.sh                      # background, default 7 configs x 3 s
 tools/run_ablation.sh --configs base smdp --seeds 42 43 44 45 46
 python tools/watch_runs.py                 # live progress
 python tools/ablation.py --summary-only    # summary: runs/ablation/summary.*
+wandb login                                # once; W&B project: traffic-lights-morl-ablation
+tools/wandb_sync_ablation.sh               # upload offline runs later
 \end{verbatim}
 
 \end{document}
