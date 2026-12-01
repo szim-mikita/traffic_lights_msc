@@ -127,7 +127,8 @@ Round & Setup & Result versus fixed-time \\
 2 & PCN and Envelope, 300\,000 steps, no actuated exploration & worse; PCN switches far too often (71--85 switches per 900\,s), Envelope never switches \\
 3 & + insertion backlog in the objectives & Envelope better on 2 of 3 seeds: best point $-16\%$ waiting, $-4\%$ CO$_2$; PCN worse \\
 4 & main vs.\ side road objectives & Envelope only finds the two extremes (always main / always side road) \\
-5 & + time-since-green input, 1M steps, larger network & in progress \\
+5 & + time-since-green input; 300k (1M and 256 neurons still running) & not better: best points of 2 seeds 19\,934 and 31\,376 veh$\cdot$s (fixed-time: 18\,408) \\
+6 & + semi-Markov discount, normalisation, history, longer exploration (separate branch, 5 seeds) & not better: best 20\,326; 2/5 seeds get stuck \\
 \bottomrule
 \end{tabularx}
 \caption{Summary of the experimental rounds. Every figure is the mean over 10--20 held-out traffic seeds, 900\,s episodes.}
@@ -154,7 +155,7 @@ Round & Setup & Result versus fixed-time \\
 
 \textbf{Interpretation.} Adaptive control is neither better nor worse than fixed-time in general. It wins where demand differs from what the fixed-time plan was tuned for. It loses where the fixed-time plan fits, or where there is hardly any traffic. The round-3 model barely adapts its green split to demand: in every state the side road gets 78--85\% of the green. That is why it wins under heavy side-road demand and loses in light traffic. Round 5 aims to fix this.
 
-\section{Ongoing experiment on a separate branch}
+\section{Experiment on a separate branch and its result}
 Round 5 showed that training is unstable: with identical settings, two training seeds can differ by a factor of two. The following methodological changes are therefore being tried on a separate branch, \code{exp/smdp-normalized-history} (branched from \code{fix/morl-reward-and-evaluation}). If they work, they will be merged back into this branch.
 \begin{enumerate}
 \item \textbf{Semi-Markov discounting} (\code{--smdp-discount}). Actions differ in length: staying lasts 5\,s, switching 8--12\,s. A fixed $\gamma$ per decision therefore discounts the future after a switch less per second. The new target is
@@ -166,7 +167,32 @@ where $\Delta t_t$ is the actual length of the action and $\Delta_0 = 5$\,s the 
 \item \textbf{Observation history} (\code{--observation-history 4}). Besides the current detector features (occupancy, vehicle count, speed), those of the previous 3 actions are included. The detectors are about 26--31\,m before the stop line, so occupancy saturates for longer queues; the history shows the trend. A real controller can do the same.
 \item \textbf{Longer exploration}: $\varepsilon$ decays from 1.0 to 0.1 over the first half of training (previously to 0.05 over the first third).
 \end{enumerate}
-The experiment runs with 5 training seeds (42--46) and 300\,000 steps, compared against the round-3 setup on the same held-out traffic seeds.
+\subsection*{Result (round 6)}
+The four changes ran together with 5 training seeds (42--46) and 300\,000 steps. Evaluation used 10 held-out traffic seeds, against the fixed-time plan with catalogue phases only (18\,408 veh$\cdot$s waiting, 51.4\,kg CO$_2$, 2\,623 veh/h).
+
+\begin{table}[H]
+\centering\small
+\begin{tabular}{lrrrl}
+\toprule
+Training seed & Waiting (veh$\cdot$s) & CO$_2$ (kg) & Throughput (veh/h) & Note \\
+\midrule
+46 & 20\,326 & 54.3 & 2\,588 & best, $+10\%$ \\
+42 & 23\,372 & 60.6 & 2\,528 & \\
+44 & 24\,169 & 61.1 & 2\,514 & \\
+43 & 49\,205 & 95.5 & 2\,263 & stuck at most weights \\
+45 & 73\,653 & 121.5 & 2\,099 & stuck \\
+\bottomrule
+\end{tabular}
+\caption{Round 6: result at each model's best weight. No model beats fixed-time.}
+\end{table}
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=0.8\linewidth]{seed_spread.png}
+\caption{Spread across training seeds in rounds 3, 5 and 6. Each dot is the best result of one trained model. The changes reduced neither the spread nor the mean.}
+\end{figure}
+
+\textbf{Conclusion.} The four changes together did not help; round 6 is on average worse than round 3. The key lesson is that the main problem is training \emph{instability}: with identical settings, results differ several-fold between seeds, and some runs get stuck in a single phase. Because the four changes ran together, their effects cannot be separated. An ablation study was therefore added (\code{tools/ablation.py} on the \code{exp/smdp-normalized-history} branch). It trains the round-3 setup and each change on its own and all together, with several seeds per setting, and summarises the best points against fixed-time. The next step against getting stuck is to select the best checkpoint on validation seeds, together with slower target-network updates and a lower learning rate.
 
 \section{Open questions}
 \begin{itemize}
@@ -187,6 +213,14 @@ python tools/pareto_front.py runs/<date>/<run>_results.json \
 python tools/fixed_split_baseline.py --sumo-backend libsumo
 python tools/traffic_states.py \
   --policy runs/<date>/<run>_results.json:0,1 --sumo-backend libsumo
+\end{verbatim}
+Ablation study (on the \code{exp/smdp-normalized-history} branch):
+\begin{verbatim}
+git checkout exp/smdp-normalized-history
+tools/run_ablation.sh                      # background, default 7 configs x 3 seeds
+tools/run_ablation.sh --configs base smdp --seeds 42 43 44 45 46
+python tools/watch_runs.py                 # live progress
+python tools/ablation.py --summary-only    # summary: runs/ablation/summary.*
 \end{verbatim}
 
 \end{document}

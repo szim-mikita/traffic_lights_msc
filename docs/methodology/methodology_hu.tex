@@ -128,7 +128,8 @@ Kör & Beállítás & Eredmény a fixidőshöz képest \\
 2 & PCN és Envelope, 300\,000 lépés, aktuált felfedezés nélkül & rosszabb; a PCN túl sokat vált (71--85 váltás/900\,s), az Envelope soha nem vált \\
 3 & + beszúrási sor a célokban & Envelope 2/3 seeden jobb: legjobb pont $-16\%$ várakozás, $-4\%$ CO$_2$; PCN rosszabb \\
 4 & főút vs.\ mellékút célok & az Envelope csak a két szélsőséget („mindig főút”/„mindig mellékút”) találja meg \\
-5 & + „idő a legutóbbi zöld óta” bemenet, 1M lépés, nagyobb háló & folyamatban \\
+5 & + „idő a legutóbbi zöld óta” bemenet; 300k (és 1M, 256 neuron, folyamatban) & nem jobb: 2 seed legjobb pontja 19\,934 és 31\,376 jármű$\cdot$s (fixidős: 18\,408) \\
+6 & + szemi-Markov diszkont, normalizálás, előzmény, hosszabb felfedezés (külön ágon, 5 seed) & nem jobb: legjobb 20\,326; 2/5 seed beragad \\
 \bottomrule
 \end{tabularx}
 \caption{A kísérleti körök összefoglalója. Minden szám 10--20 független forgalmi seed átlaga, 900\,s-os epizódokon.}
@@ -155,7 +156,7 @@ Kör & Beállítás & Eredmény a fixidőshöz képest \\
 
 \textbf{Értelmezés.} Az adaptív vezérlés nem általában jobb vagy rosszabb a fixidősnél. Ott nyer, ahol a forgalom eltér attól, amire a fixidős terv be van állítva, és ott veszít, ahol a fixidős terv éppen illeszkedik, vagy alig van forgalom. A 3. körös modell a zöldarányt alig igazítja a terheléshez: minden helyzetben a mellékút kapja a zöld 78--85\%-át. Ezért nyer erős mellékúti terhelésnél, és veszít gyenge forgalomban. Ennek javítása az 5. kör célja.
 
-\section{Folyamatban lévő kísérlet külön ágon}
+\section{Kísérlet külön ágon és eredménye}
 Az 5. kör tanulsága, hogy a tanulás instabil: azonos beállítás mellett két tanítási seed eredménye kétszeresen eltérhet. A következő módszertani változtatásokat ezért külön ágon próbáljuk ki: \code{exp/smdp-normalized-history} (a \code{fix/morl-reward-and-evaluation} ágból indul). Ha beválnak, ebbe az ágba kerülnek át.
 \begin{enumerate}
 \item \textbf{Szemi-Markov diszkont} (\code{--smdp-discount}). Az akciók hossza változó: maradás 5\,s, váltás 8--12\,s. A döntésenként rögzített $\gamma$ ezért a váltás utáni jövőt másodpercre vetítve kevésbé diszkontálja. Az új cél
@@ -167,7 +168,32 @@ ahol $\Delta t_t$ az akció tényleges hossza, $\Delta_0 = 5$\,s pedig a minimá
 \item \textbf{Megfigyelési előzmény} (\code{--observation-history 4}). A detektor-jellemzők (foglaltság, áthaladó járművek, sebesség) mellett az előző 3 akció ugyanilyen jellemzői is bekerülnek. A detektorok kb.\ 26--31\,m-re vannak a stopvonaltól, ezért hosszabb sornál a foglaltság telítődik; az előzmény a trendet mutatja. Valós vezérlőben is megvalósítható.
 \item \textbf{Hosszabb felfedezés}: $\varepsilon$ 1,0-ról 0,1-re csökken a tanítás első felében (eddig 0,05-re az első harmadban).
 \end{enumerate}
-A kísérlet 5 tanítási seeddel fut (42--46), 300\,000 lépéssel, a 3. körös beállításhoz mérve. A kiértékelés ugyanazokon a független forgalmi seedeken történik.
+\subsection*{Eredmény (6. kör)}
+A négy változtatás együtt, 5 tanítási seeddel (42--46) és 300\,000 lépéssel futott. A kiértékelés 10 független forgalmi seeden történt, a csak katalógus-fázisos fixidős alapvonallal szemben (18\,408 jármű$\cdot$s várakozás, 51,4\,kg CO$_2$, 2\,623 jármű/óra).
+
+\begin{table}[H]
+\centering\small
+\begin{tabular}{lrrrl}
+\toprule
+Tanítási seed & Várakozás (jármű$\cdot$s) & CO$_2$ (kg) & Áteresztés (j/ó) & Megjegyzés \\
+\midrule
+46 & 20\,326 & 54,3 & 2\,588 & legjobb, $+10\%$ \\
+42 & 23\,372 & 60,6 & 2\,528 & \\
+44 & 24\,169 & 61,1 & 2\,514 & \\
+43 & 49\,205 & 95,5 & 2\,263 & a súlyok többségénél beragad \\
+45 & 73\,653 & 121,5 & 2\,099 & beragad \\
+\bottomrule
+\end{tabular}
+\caption{6. kör: modellenként a legjobb súly eredménye. Egyik modell sem jobb a fixidősnél.}
+\end{table}
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=0.8\linewidth]{seed_spread.png}
+\caption{Tanítási seedek közötti szórás a 3., 5. és 6. körben. Minden pont egy betanított modell legjobb eredménye. A változtatások nem csökkentették a szórást, és az átlagot sem javították.}
+\end{figure}
+
+\textbf{Következtetés.} A négy változtatás együtt nem javított; a 6. kör átlagosan rosszabb, mint a 3. kör. A legfontosabb tanulság, hogy a fő probléma a tanulás \emph{instabilitása}: azonos beállítás mellett a seedek között többszörös a különbség, és egyes futások egyetlen fázisba ragadnak. Mivel a négy változtatás együtt futott, a hatásuk nem választható szét. Ezért készült egy ablációs vizsgálat (\code{tools/ablation.py} az \code{exp/smdp-normalized-history} ágon): a 3. körös alapbeállítást és minden változtatást külön-külön, illetve együtt tanítja, beállításonként több seeddel, majd összesíti a legjobb pontokat a fixidőshöz képest. A beragadás ellen a következő lépés a legjobb checkpoint kiválasztása validációs seedeken, valamint lassabb célháló-frissítés és kisebb tanulási ráta.
 
 \section{Nyitott kérdések}
 \begin{itemize}
@@ -188,6 +214,14 @@ python tools/pareto_front.py runs/<datum>/<futás>_results.json \
 python tools/fixed_split_baseline.py --sumo-backend libsumo
 python tools/traffic_states.py \
   --policy runs/<datum>/<futás>_results.json:0,1 --sumo-backend libsumo
+\end{verbatim}
+Ablációs vizsgálat (az \code{exp/smdp-normalized-history} ágon):
+\begin{verbatim}
+git checkout exp/smdp-normalized-history
+tools/run_ablation.sh                      # háttérben, alapból 7 beállítás x 3 seed
+tools/run_ablation.sh --configs base smdp --seeds 42 43 44 45 46
+python tools/watch_runs.py                 # élő követés
+python tools/ablation.py --summary-only    # összesítés: runs/ablation/summary.*
 \end{verbatim}
 
 \end{document}

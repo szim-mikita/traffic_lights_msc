@@ -100,3 +100,31 @@ for source, name in (
 ):
     shutil.copy(ROOT / source, OUT / name)
 print("figures written to", OUT)
+
+# 5) Seed spread: best point per training seed in rounds 3, 5 and 6.
+SMDP = ROOT.parent / "traffic_lights_msc_smdp"
+groups = {
+    "Round 3\n(co2+queue, backlog)": sorted((ROOT / "runs" / "round3_pareto").glob("ENVELOPE_r3_*_pareto_front.json")),
+    "Round 5\n(+since-green)": sorted((ROOT / "runs" / "round5_pareto").glob("ENVELOPE_r5_A300k*_pareto_front.json")),
+    "Round 6\n(+SMDP, norm,\nhistory, explore)": sorted((SMDP / "runs" / "round6_pareto").glob("*_pareto_front.json")),
+}
+if all(groups.values()):
+    fig, ax = plt.subplots(figsize=(7.5, 4.2))
+    for index, (label, paths) in enumerate(groups.items()):
+        bests = []
+        for path in paths:
+            data = json.loads(path.read_text())
+            bests.append(min(p["kpis"]["total_waiting_vehicle_seconds"] for p in data["points"]))
+        ax.scatter([index] * len(bests), bests, color="#1f6feb", zorder=3)
+        ax.plot([index - 0.25, index + 0.25], [np.mean(bests)] * 2, color="black")
+    ax.axhline(17334, color="#d1242f", linestyle=":", label="native fixed-time (round-3 baseline)")
+    ax.axhline(18408, color="#d1242f", linestyle="--", label="fixed-time, catalogue phases")
+    ax.set_xticks(range(len(groups)), list(groups))
+    ax.set_yscale("log")
+    ax.set_ylabel("Best total waiting per training seed (veh·s, log)")
+    ax.set_title("Training-seed spread: one dot per trained model, bar = mean", fontsize=10)
+    ax.grid(alpha=0.3, which="both")
+    ax.legend(fontsize=8)
+    fig.tight_layout()
+    fig.savefig(OUT / "seed_spread.png", dpi=200)
+    plt.close(fig)
