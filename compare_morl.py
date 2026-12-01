@@ -25,6 +25,8 @@ COMPARISON_KPIS = (
     "mean_queue_vehicles",
     "total_waiting_vehicle_seconds",
     "total_co2_g",
+    "total_co2_incl_backlog_g",
+    "backlog_vehicle_seconds",
     "arrived_vehicles",
     "teleports",
     "collisions",
@@ -74,6 +76,10 @@ def build_env(
             environment.get("measure_during_transition", False)
         ),
         sumo_backend=SUMO_BACKEND,
+        # Results written before this option existed ignored the backlog.
+        count_insertion_backlog=bool(
+            environment.get("count_insertion_backlog", False)
+        ),
     )
     return mo_gymnasium.wrappers.MORecordEpisodeStatistics(
         gym.wrappers.FlattenObservation(base_env)

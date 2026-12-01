@@ -25,7 +25,7 @@ from gym_envs.envs.morl_env import TrafficMORLEnv  # noqa: E402
 ASSETS = ROOT / "sumo_files" / "AI_agens_konyvtar"
 COMPONENTS = ("co2", "queue_length")
 KPI_FOR_COMPONENT = {
-    "co2": "total_co2_g",
+    "co2": "total_co2_incl_backlog_g",
     "queue_length": "total_waiting_vehicle_seconds",
 }
 
@@ -79,7 +79,7 @@ def main() -> int:
         for policy, (ret, kpis) in results.items():
             print(
                 f"  {policy:14s} return co2={ret[0]:9.2f} queue={ret[1]:9.2f} | "
-                f"CO2={kpis['total_co2_g']:9.0f} g  wait={kpis['total_waiting_vehicle_seconds']:7.0f} veh*s  "
+                f"CO2={kpis['total_co2_incl_backlog_g']:9.0f} g  wait={kpis['total_waiting_vehicle_seconds']:7.0f} veh*s  "
                 f"arrived={kpis['arrived_vehicles']:4.0f}  teleports={kpis['teleports']:.0f}  "
                 f"collisions={kpis['collisions']:.0f}"
             )

@@ -575,6 +575,39 @@ class TrafficMORLEnvTests(unittest.TestCase):
             self.assertEqual(fixed, state)
             self.assertEqual(unresolved, [])
 
+    def test_insertion_backlog_counts_as_queued_and_idling(self):
+        env = self._make_env(reward_components=("co2", "queue_length"))
+        lanes = env.agent.incoming_lanes
+        try:
+            with (
+                patch.object(morl_env.traci.inductionloop, "getLastStepVehicleNumber", return_value=0),
+                patch.object(morl_env.traci.inductionloop, "getLastStepMeanSpeed", return_value=0.0),
+                patch.object(morl_env.traci.inductionloop, "getLastStepOccupancy", return_value=0.0),
+                patch.object(morl_env.traci.lane, "getLastStepVehicleIDs", return_value=[]),
+                patch.object(morl_env.traci.lane, "getMaxSpeed", return_value=13.9),
+                patch.object(morl_env.traci.lane, "getCO2Emission", return_value=0.0),
+                patch.object(morl_env.traci.lane, "getLastStepHaltingNumber", return_value=1),
+                patch.object(
+                    morl_env.traci.simulation,
+                    "getPendingVehicles",
+                    return_value=["a", "b", "c"],
+                ),
+                patch.object(
+                    morl_env.traci.vehicle,
+                    "getRoute",
+                    side_effect=lambda v: (
+                        [lanes[0].rsplit("_", 1)[0], "x"] if v != "c" else ["elsewhere"]
+                    ),
+                ),
+            ):
+                backlog = env._insertion_backlog()
+                metrics = env.agent.collect_measurements(backlog)
+            self.assertEqual(backlog, 2)
+            self.assertEqual(metrics["queue_length"], -(len(lanes) + 2))
+            self.assertAlmostEqual(metrics["co2"], -2 * morl_env.IDLE_CO2_MG_PER_S)
+        finally:
+            env.close()
+
     def test_sumo_backend_is_selectable_and_defaults_to_traci(self):
         import traci as traci_module
 

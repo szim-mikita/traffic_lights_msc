@@ -40,6 +40,10 @@ MO_REWARD_DEFAULT_SCALES = {
 
 MAX_STATE_PENALTY = 100.0
 
+# CO2 of a stopped passenger car in SUMO's default emission model (HBEFA),
+# measured on this network: median 1521 mg/s over 3153 halted vehicle-seconds.
+IDLE_CO2_MG_PER_S = 1521.0
+
 # SUMO connection backend. ``traci`` talks to a separate SUMO process over a
 # socket (needed for sumo-gui); ``libsumo`` runs SUMO inside this Python
 # process with the same API and is much faster. All SUMO calls in this module
@@ -86,6 +90,8 @@ EPISODE_KPI_NAMES = (
     "teleports",
     "collisions",
     "vehicles_remaining",
+    "backlog_vehicle_seconds",
+    "total_co2_incl_backlog_g",
 )
 
 
@@ -264,7 +270,14 @@ class TrafficAgent:
         self.phase_timer += 1
         return False
 
-    def collect_measurements(self) -> dict[str, float]:
+    def collect_measurements(self, backlog_vehicles: int = 0) -> dict[str, float]:
+        """Per-second objective values for this junction.
+
+        ``backlog_vehicles`` are vehicles that should already be driving on
+        the approaches but could not be inserted because the lanes are full.
+        They count as halted vehicles (queue) idling in place (CO2); without
+        this, blocking an approach hides its demand and looks cheap.
+        """
         vehicle_counts = []
         speeds = []
         occupancy = []
@@ -303,7 +316,8 @@ class TrafficAgent:
         self._last_metrics = {
             "co2": -sum(
                 traci.lane.getCO2Emission(lane) for lane in self.incoming_lanes
-            ),
+            )
+            - IDLE_CO2_MG_PER_S * backlog_vehicles,
             "throughput": float(served_vehicles),
             "average_speed": average_speed,
             "waiting_time": -(
@@ -323,6 +337,7 @@ class TrafficAgent:
                     traci.lane.getLastStepHaltingNumber(lane)
                     for lane in self.incoming_lanes
                 )
+                + backlog_vehicles
             ),
         }
         self.steps_measured += 1
@@ -394,6 +409,7 @@ class TrafficMORLEnv(gym.Env):
         actuated_max_green_time: int = 60,
         scenario_seeds: Sequence[int] | None = None,
         sumo_backend: str | None = None,
+        count_insertion_backlog: bool = True,
     ):
         super().__init__()
         self.sumo_backend = sumo_backend or DEFAULT_SUMO_BACKEND
@@ -458,6 +474,8 @@ class TrafficMORLEnv(gym.Env):
             tuple(int(seed) for seed in scenario_seeds) if scenario_seeds else None
         )
         self.current_traffic_seed: int | None = None
+        self.count_insertion_backlog = bool(count_insertion_backlog)
+        self._backlog_now = 0
         self.episode_kpis: dict[str, float] = {}
         if (
             len(self.flow_range) != 2
@@ -832,6 +850,7 @@ class TrafficMORLEnv(gym.Env):
             agent.reset_step_metrics()
             agent.reset_episode_measurements()
         self.episode_kpis = {name: 0.0 for name in EPISODE_KPI_NAMES}
+        self._backlog_now = 0
         traci.trafficlight.setRedYellowGreenState(
             self.traffic_light_id,
             self.agent.states[self.agent.current_logic_idx],
@@ -859,7 +878,7 @@ class TrafficMORLEnv(gym.Env):
             self._record_signal_state()
             self._record_kpis()
             if include_transition_measurements or not transitioning:
-                metrics = self.agent.collect_measurements()
+                metrics = self.agent.collect_measurements(self._backlog_now)
                 reward_sum += self._reward_for_metrics(metrics)
                 measured_seconds += 1
         return reward_sum, measured_seconds
@@ -873,20 +892,42 @@ class TrafficMORLEnv(gym.Env):
         """
         lanes = self.agent.incoming_lanes
         halting = sum(traci.lane.getLastStepHaltingNumber(lane) for lane in lanes)
+        backlog = self._insertion_backlog()
+        self._backlog_now = backlog if self.count_insertion_backlog else 0
         kpis = self.episode_kpis
         kpis["simulated_seconds"] += 1
-        kpis["total_waiting_vehicle_seconds"] += halting
+        # Vehicles stuck before insertion are waiting too, whatever the reward.
+        kpis["total_waiting_vehicle_seconds"] += halting + backlog
+        kpis["backlog_vehicle_seconds"] += backlog
         kpis["mean_queue_vehicles"] = (
             kpis["total_waiting_vehicle_seconds"] / kpis["simulated_seconds"]
         )
-        kpis["total_co2_g"] += (
-            sum(traci.lane.getCO2Emission(lane) for lane in lanes) / 1000.0
+        lane_co2_g = sum(traci.lane.getCO2Emission(lane) for lane in lanes) / 1000.0
+        kpis["total_co2_g"] += lane_co2_g
+        kpis["total_co2_incl_backlog_g"] += (
+            lane_co2_g + IDLE_CO2_MG_PER_S * backlog / 1000.0
         )
         kpis["arrived_vehicles"] += traci.simulation.getArrivedNumber()
         kpis["departed_vehicles"] += traci.simulation.getDepartedNumber()
         kpis["teleports"] += traci.simulation.getStartingTeleportNumber()
         kpis["collisions"] += traci.simulation.getCollidingVehiclesNumber()
         kpis["vehicles_remaining"] = traci.simulation.getMinExpectedNumber()
+
+    def _insertion_backlog(self) -> int:
+        """Vehicles due on this junction's approaches that SUMO could not insert."""
+        pending = traci.simulation.getPendingVehicles()
+        if not pending:
+            return 0
+        if not hasattr(self, "_incoming_edges"):
+            self._incoming_edges = {
+                lane.rsplit("_", 1)[0] for lane in self.agent.incoming_lanes
+            }
+        count = 0
+        for vehicle in pending:
+            route = traci.vehicle.getRoute(vehicle)
+            if route and route[0] in self._incoming_edges:
+                count += 1
+        return count
 
     def _finalise_reward(
         self, reward_sum: np.ndarray, measured_seconds: int
@@ -1019,7 +1060,7 @@ class TrafficMORLEnv(gym.Env):
             self._record_kpis()
             if self.measure_during_transition or is_main:
                 reward_sum += self._reward_for_metrics(
-                    self.agent.collect_measurements()
+                    self.agent.collect_measurements(self._backlog_now)
                 )
                 measured_seconds += 1
             if is_main and source_state == target_state:

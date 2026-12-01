@@ -355,6 +355,9 @@ def run_train(
             "simulation_time": getattr(env.unwrapped, "simulation_time", None),
             "random_traffic": getattr(env.unwrapped, "random_traffic", None),
             "sumo_backend": getattr(env.unwrapped, "sumo_backend", None),
+            "count_insertion_backlog": getattr(
+                env.unwrapped, "count_insertion_backlog", None
+            ),
             "route_file": (
                 str(env.unwrapped.route_file)
                 if getattr(env.unwrapped, "route_file", None) is not None
@@ -437,6 +440,15 @@ def _build_parser() -> argparse.ArgumentParser:
             "Train on this many fixed generated-traffic scenarios (0 = fresh "
             "random traffic every episode). PCN/LCN assume near-deterministic "
             "returns, so a fixed pool keeps their return targets meaningful."
+        ),
+    )
+    parser.add_argument(
+        "--count-insertion-backlog",
+        action=argparse.BooleanOptionalAction,
+        default=True,
+        help=(
+            "Count vehicles that cannot enter full approach lanes as queued and "
+            "idling. Without it, blocking an approach hides its demand."
         ),
     )
     parser.add_argument(
@@ -591,6 +603,7 @@ def main() -> None:
         measure_during_transition=args.measure_during_transition,
         scenario_seeds=scenario_seeds,
         sumo_backend=args.sumo_backend,
+        count_insertion_backlog=args.count_insertion_backlog,
     )
     env = mo_gymnasium.wrappers.MORecordEpisodeStatistics(
         gym.wrappers.FlattenObservation(base_env)
