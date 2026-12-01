@@ -88,6 +88,8 @@ def build_env(
         count_insertion_backlog=bool(
             environment.get("count_insertion_backlog", False)
         ),
+        # Results written before the since-green input existed lack this key.
+        observe_since_green=bool(environment.get("observe_since_green", False)),
     )
     return mo_gymnasium.wrappers.MORecordEpisodeStatistics(
         gym.wrappers.FlattenObservation(base_env)

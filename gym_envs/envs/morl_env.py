@@ -428,6 +428,7 @@ class TrafficMORLEnv(gym.Env):
         scenario_seeds: Sequence[int] | None = None,
         sumo_backend: str | None = None,
         count_insertion_backlog: bool = True,
+        observe_since_green: bool = True,
     ):
         super().__init__()
         self.sumo_backend = sumo_backend or DEFAULT_SUMO_BACKEND
@@ -620,8 +621,10 @@ class TrafficMORLEnv(gym.Env):
         self._setup_approach_groups()
         # Network input: only what a real controller has. Loop-detector
         # occupancy, counts and speeds, its own phase and phase timer, and the
-        # time since each detector's lane last had green.
-        self.observation_space = spaces.Dict(
+        # time since each detector's lane last had green (models trained before
+        # that input existed need observe_since_green=False).
+        self.observe_since_green = bool(observe_since_green)
+        self.observation_space = self.agent.observation_space if not self.observe_since_green else spaces.Dict(
             OrderedDict(
                 [
                     *self.agent.observation_space.spaces.items(),
@@ -744,8 +747,13 @@ class TrafficMORLEnv(gym.Env):
         flow_range: tuple[int, int] | None = None,
         duration: int | None = None,
         seed: int | None = None,
+        group_flows: dict[str, int] | None = None,
     ) -> Path:
-        """Write randomized per-incoming-lane trips for the selected junction."""
+        """Write randomized per-incoming-lane trips for the selected junction.
+
+        ``group_flows`` ({"main": veh/h, "side": veh/h}) fixes the per-lane
+        rate of the main-road or side-road lanes instead of drawing it.
+        """
         min_flow, max_flow = (int(value) for value in (flow_range or self.flow_range))
         if min_flow <= 0 or max_flow < min_flow:
             raise ValueError("flow_range must be a positive (minimum, maximum) pair.")
@@ -767,6 +775,9 @@ class TrafficMORLEnv(gym.Env):
                 if not targets:
                     continue
                 flow = rng.randint(min_flow, max_flow)
+                group = "main" if edge_id in self._main_edges else "side"
+                if group_flows and group in group_flows:
+                    flow = int(group_flows[group])
                 # Poisson arrivals: exponential headways at the drawn hourly rate.
                 rate = flow / 3600.0
                 depart = rng.expovariate(rate)
@@ -866,7 +877,10 @@ class TrafficMORLEnv(gym.Env):
         self.current_traffic_seed = traffic_seed
         if self.random_traffic:
             route_file = self.generate_random_traffic(
-                flow_range=flow_range, duration=duration, seed=traffic_seed
+                flow_range=flow_range,
+                duration=duration,
+                seed=traffic_seed,
+                group_flows=options.get("group_flows"),
             )
         elif self.route_file is not None:
             route_file = self.route_file
@@ -1076,6 +1090,8 @@ class TrafficMORLEnv(gym.Env):
 
     def _observation(self) -> dict[str, np.ndarray]:
         observation = self.agent.get_observation()
+        if not self.observe_since_green:
+            return observation
         observation["since_green"] = np.minimum(
             self._since_green / 120.0, 1.0
         ).astype(np.float32)

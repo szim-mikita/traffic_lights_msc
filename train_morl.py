@@ -358,6 +358,7 @@ def run_train(
             "count_insertion_backlog": getattr(
                 env.unwrapped, "count_insertion_backlog", None
             ),
+            "observe_since_green": getattr(env.unwrapped, "observe_since_green", None),
             "route_file": (
                 str(env.unwrapped.route_file)
                 if getattr(env.unwrapped, "route_file", None) is not None
