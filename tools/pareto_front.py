@@ -33,6 +33,15 @@ from morl_adapters import get_adapter  # noqa: E402
 
 X_KPI = "total_waiting_vehicle_seconds"
 Y_KPI = "total_co2_incl_backlog_g"
+KPI_LABELS = {
+    "total_waiting_vehicle_seconds": "Total waiting incl. backlog (vehicle·s)",
+    "total_co2_incl_backlog_g": "CO2 incl. backlog idling (g)",
+    "main_waiting_vehicle_seconds": "Main-road waiting (vehicle·s)",
+    "side_waiting_vehicle_seconds": "Side-road waiting (vehicle·s)",
+    "side_max_wait_s": "Longest side-road wait (s)",
+    "throughput_veh_per_h": "Throughput (veh/h, higher is better)",
+    "mean_speed_mps": "Mean approach speed (m/s, higher is better)",
+}
 
 
 def preferences(adapter_name, results, points):
@@ -96,7 +105,16 @@ def main():
     parser.add_argument("--num-seconds", type=int, default=None)
     parser.add_argument("--sumo-backend", choices=("traci", "libsumo"), default="traci")
     parser.add_argument("--output-dir", type=Path, default=ROOT / "runs")
+    parser.add_argument("--x-kpi", default=None, help="Defaults by objectives.")
+    parser.add_argument("--y-kpi", default=None)
+    parser.add_argument(
+        "--baseline",
+        type=Path,
+        default=None,
+        help="tools/fixed_split_baseline.py output to draw as a fixed-time curve.",
+    )
     args = parser.parse_args()
+    global X_KPI, Y_KPI
 
     compare_morl.SUMO_BACKEND = args.sumo_backend
     results = json.loads(args.results.read_text(encoding="utf-8"))
@@ -120,21 +138,26 @@ def main():
     seeds = list(range(args.first_seed, args.first_seed + args.seeds))
     components = tuple(environment["reward_components"])
     shared = compare_morl.comparison_objectives(components)
+    if "main_waiting" in components and "side_max_wait" in components:
+        X_KPI, Y_KPI = "main_waiting_vehicle_seconds", "side_max_wait_s"
+    X_KPI, Y_KPI = args.x_kpi or X_KPI, args.y_kpi or Y_KPI
     rows = []
     for label, preference in preferences(adapter.name, results, args.points):
         kpis, returns = evaluate(results, model, adapter, preference, seeds,
                                  simulation_time, flow_range, max_return)
         rows.append({"label": label, "kpis": kpis, "returns": returns})
-        print(f"{label:40s} waiting={kpis[X_KPI]:9.0f} veh*s  "
-              f"CO2={kpis[Y_KPI] / 1000:6.1f} kg  arrived={kpis['arrived_vehicles']:5.0f}")
+        print(f"{label:40s} {X_KPI}={kpis[X_KPI]:9.0f}  {Y_KPI}={kpis[Y_KPI]:9.0f}  "
+              f"CO2={kpis['total_co2_incl_backlog_g'] / 1000:6.1f} kg  "
+              f"thr={kpis.get('throughput_veh_per_h', 0):5.0f}/h")
     fixed_kpis, fixed_returns = evaluate(results, None, adapter, {}, seeds, simulation_time,
                                          flow_range, max_return, reward_components=shared)
-    print(f"{'fixed-time':40s} waiting={fixed_kpis[X_KPI]:9.0f} veh*s  "
-          f"CO2={fixed_kpis[Y_KPI] / 1000:6.1f} kg  arrived={fixed_kpis['arrived_vehicles']:5.0f}")
+    print(f"{'fixed-time':40s} {X_KPI}={fixed_kpis[X_KPI]:9.0f}  {Y_KPI}={fixed_kpis[Y_KPI]:9.0f}  "
+          f"CO2={fixed_kpis['total_co2_incl_backlog_g'] / 1000:6.1f} kg  "
+          f"thr={fixed_kpis.get('throughput_veh_per_h', 0):5.0f}/h")
 
-    points = [(r["kpis"][X_KPI], r["kpis"][Y_KPI] / 1000) for r in rows]
+    points = [(r["kpis"][X_KPI], r["kpis"][Y_KPI]) for r in rows]
     front = non_dominated(points)
-    fixed_point = (fixed_kpis[X_KPI], fixed_kpis[Y_KPI] / 1000)
+    fixed_point = (fixed_kpis[X_KPI], fixed_kpis[Y_KPI])
     dominated_by_fixed = [
         all(np.asarray(fixed_point) <= np.asarray(p)) and fixed_point != p for p in points
     ]
@@ -159,8 +182,17 @@ def main():
     ax.scatter(xs[~front], ys[~front], color="#9aa5b1", label=f"{adapter.name.upper()} (dominated)")
     ax.scatter(xs[front], ys[front], color="#1f6feb", label=f"{adapter.name.upper()} front")
     ax.scatter(*fixed_point, marker="*", s=220, color="#d1242f", label="Native fixed-time")
-    ax.set_xlabel("Total waiting incl. backlog (vehicle·s per 900 s)")
-    ax.set_ylabel("CO2 incl. backlog idling (kg per 900 s)")
+    if args.baseline:
+        splits = json.loads(args.baseline.read_text())["splits"]
+        bx = [s["kpis"][X_KPI] for s in splits]
+        by = [s["kpis"][Y_KPI] for s in splits]
+        ax.plot(bx, by, "s--", color="#d1242f", alpha=0.6, ms=4,
+                label="Fixed-time splits (main/side green)")
+        for s, x, y in zip(splits, bx, by):
+            ax.annotate(f"{s['main_green_s']}/{s['side_green_s']}", (x, y), fontsize=7,
+                        xytext=(3, 3), textcoords="offset points", color="#d1242f")
+    ax.set_xlabel(KPI_LABELS.get(X_KPI, X_KPI))
+    ax.set_ylabel(KPI_LABELS.get(Y_KPI, Y_KPI))
     ax.set_title(f"{name}: {len(seeds)} held-out seeds, lower-left is better")
     ax.grid(alpha=0.3)
     ax.legend()

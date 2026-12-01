@@ -27,6 +27,8 @@ MO_REWARD_COMPONENTS = (
     "waiting_time",
     "queue_length",
     "time_in_state_penalty",
+    "main_waiting",
+    "side_max_wait",
 )
 
 MO_REWARD_DEFAULT_SCALES = {
@@ -36,7 +38,18 @@ MO_REWARD_DEFAULT_SCALES = {
     "waiting_time": 60.0,
     "queue_length": 10.0,
     "time_in_state_penalty": 1.0,
+    "main_waiting": 10.0,
+    "side_max_wait": 60.0,
 }
+
+# Main-road vs side-road objectives. Approaches with the highest SUMO edge
+# priority at the junction are the main road, all others the side road.
+#   main_waiting:  -(halted + not-yet-inserted vehicles on main approaches)
+#                  per second; its episode sum is the main road's total waiting.
+#   side_max_wait: -(longest current wait of any side-road vehicle, s) per
+#                  second, counting time spent unable to enter as waiting; its
+#                  episode sum grows quickly when the side road is starved.
+JUNCTION_OBJECTIVES = ("main_waiting", "side_max_wait")
 
 MAX_STATE_PENALTY = 100.0
 
@@ -92,6 +105,11 @@ EPISODE_KPI_NAMES = (
     "vehicles_remaining",
     "backlog_vehicle_seconds",
     "total_co2_incl_backlog_g",
+    "main_waiting_vehicle_seconds",
+    "side_waiting_vehicle_seconds",
+    "side_max_wait_s",
+    "mean_speed_mps",
+    "throughput_veh_per_h",
 )
 
 
@@ -476,6 +494,9 @@ class TrafficMORLEnv(gym.Env):
         self.current_traffic_seed: int | None = None
         self.count_insertion_backlog = bool(count_insertion_backlog)
         self._backlog_now = 0
+        self._junction_now = {name: 0.0 for name in JUNCTION_OBJECTIVES}
+        self._pending_since: dict[str, int] = {}
+        self._insertion_wait: dict[str, int] = {}
         self.episode_kpis: dict[str, float] = {}
         if (
             len(self.flow_range) != 2
@@ -596,7 +617,26 @@ class TrafficMORLEnv(gym.Env):
             self._actuated_main_phase_indices,
             self._actuated_phase_metadata,
         ) = self._build_actuated_program()
-        self.observation_space = self.agent.observation_space
+        self._setup_approach_groups()
+        # Network input: only what a real controller has. Loop-detector
+        # occupancy, counts and speeds, its own phase and phase timer, and the
+        # time since each detector's lane last had green.
+        self.observation_space = spaces.Dict(
+            OrderedDict(
+                [
+                    *self.agent.observation_space.spaces.items(),
+                    (
+                        "since_green",
+                        spaces.Box(
+                            low=0.0,
+                            high=1.0,
+                            shape=(max(1, len(self.agent.detectors)),),
+                            dtype=np.float32,
+                        ),
+                    ),
+                ]
+            )
+        )
         self.reward_space = spaces.Box(
             low=-np.inf,
             high=np.inf,
@@ -851,12 +891,18 @@ class TrafficMORLEnv(gym.Env):
             agent.reset_episode_measurements()
         self.episode_kpis = {name: 0.0 for name in EPISODE_KPI_NAMES}
         self._backlog_now = 0
+        self._junction_now = {name: 0.0 for name in JUNCTION_OBJECTIVES}
+        self._pending_since: dict[str, int] = {}
+        self._insertion_wait: dict[str, int] = {}
+        self._first_edge = {}  # vehicle IDs repeat across generated episodes
+        self._since_green = np.zeros(max(1, len(self.agent.detectors)))
+        self._speed_sum = 0.0
         traci.trafficlight.setRedYellowGreenState(
             self.traffic_light_id,
             self.agent.states[self.agent.current_logic_idx],
         )
         self._record_signal_state()
-        return self.agent.get_observation(), {
+        return self._observation(), {
             "traffic_light_id": self.traffic_light_id,
             "traffic_seed": traffic_seed,
             "ready": True,
@@ -891,14 +937,64 @@ class TrafficMORLEnv(gym.Env):
         how long each action lasts.
         """
         lanes = self.agent.incoming_lanes
-        halting = sum(traci.lane.getLastStepHaltingNumber(lane) for lane in lanes)
-        backlog = self._insertion_backlog()
+        halting_by_lane = {
+            lane: traci.lane.getLastStepHaltingNumber(lane) for lane in lanes
+        }
+        halting = sum(halting_by_lane.values())
+        backlog_by_edge = self._update_insertion_backlog()
+        backlog = sum(backlog_by_edge.values())
         self._backlog_now = backlog if self.count_insertion_backlog else 0
+        counted = backlog_by_edge if self.count_insertion_backlog else {}
+
+        main_waiting = sum(halting_by_lane[lane] for lane in self._main_lanes) + sum(
+            counted.get(edge, 0) for edge in self._main_edges
+        )
+        side_waiting = sum(halting_by_lane[lane] for lane in self._side_lanes) + sum(
+            counted.get(edge, 0) for edge in self._side_edges
+        )
+        side_waits = [
+            traci.vehicle.getAccumulatedWaitingTime(vehicle)
+            + self._insertion_wait.get(vehicle, 0)
+            for lane in self._side_lanes
+            for vehicle in traci.lane.getLastStepVehicleIDs(lane)
+        ]
+        if self.count_insertion_backlog:
+            side_waits += [
+                self.current_step - since
+                for vehicle, since in self._pending_since.items()
+                if self._first_edge.get(vehicle) in self._side_edges
+            ]
+        side_max_wait = max(side_waits, default=0.0)
+        self._junction_now = {
+            "main_waiting": -float(main_waiting),
+            "side_max_wait": -float(side_max_wait),
+        }
+        self._update_since_green()
+
         kpis = self.episode_kpis
         kpis["simulated_seconds"] += 1
         # Vehicles stuck before insertion are waiting too, whatever the reward.
         kpis["total_waiting_vehicle_seconds"] += halting + backlog
         kpis["backlog_vehicle_seconds"] += backlog
+        kpis["main_waiting_vehicle_seconds"] += sum(
+            halting_by_lane[lane] for lane in self._main_lanes
+        ) + sum(backlog_by_edge.get(edge, 0) for edge in self._main_edges)
+        kpis["side_waiting_vehicle_seconds"] += sum(
+            halting_by_lane[lane] for lane in self._side_lanes
+        ) + sum(backlog_by_edge.get(edge, 0) for edge in self._side_edges)
+        kpis["side_max_wait_s"] = max(kpis["side_max_wait_s"], side_max_wait)
+        lane_vehicles = sum(traci.lane.getLastStepVehicleNumber(lane) for lane in lanes)
+        if lane_vehicles:
+            self._speed_sum += sum(
+                traci.lane.getLastStepMeanSpeed(lane)
+                * traci.lane.getLastStepVehicleNumber(lane)
+                for lane in lanes
+            ) / lane_vehicles
+        else:
+            self._speed_sum += float(
+                np.mean([traci.lane.getMaxSpeed(lane) for lane in lanes])
+            )
+        kpis["mean_speed_mps"] = self._speed_sum / kpis["simulated_seconds"]
         kpis["mean_queue_vehicles"] = (
             kpis["total_waiting_vehicle_seconds"] / kpis["simulated_seconds"]
         )
@@ -912,22 +1008,78 @@ class TrafficMORLEnv(gym.Env):
         kpis["teleports"] += traci.simulation.getStartingTeleportNumber()
         kpis["collisions"] += traci.simulation.getCollidingVehiclesNumber()
         kpis["vehicles_remaining"] = traci.simulation.getMinExpectedNumber()
+        kpis["throughput_veh_per_h"] = (
+            kpis["arrived_vehicles"] * 3600.0 / kpis["simulated_seconds"]
+        )
 
-    def _insertion_backlog(self) -> int:
-        """Vehicles due on this junction's approaches that SUMO could not insert."""
-        pending = traci.simulation.getPendingVehicles()
-        if not pending:
-            return 0
-        if not hasattr(self, "_incoming_edges"):
-            self._incoming_edges = {
-                lane.rsplit("_", 1)[0] for lane in self.agent.incoming_lanes
-            }
-        count = 0
+    def _setup_approach_groups(self) -> None:
+        """Split the approaches into main road (highest priority) and side road."""
+        node = self._net.getNode(self.traffic_light_id)
+        edges = [e for e in node.getIncoming() if not e.getID().startswith(":")]
+        top = max(edge.getPriority() for edge in edges)
+        self._main_edges = {e.getID() for e in edges if e.getPriority() == top}
+        self._side_edges = {e.getID() for e in edges} - self._main_edges
+        self._incoming_edges = self._main_edges | self._side_edges
+        lane_edge = {lane: lane.rsplit("_", 1)[0] for lane in self.agent.incoming_lanes}
+        self._main_lanes = [l for l, e in lane_edge.items() if e in self._main_edges]
+        self._side_lanes = [l for l, e in lane_edge.items() if e in self._side_edges]
+        self._first_edge: dict[str, str] = {}
+        self._since_green = np.zeros(max(1, len(self.agent.detectors)))
+        self._speed_sum = 0.0
+        # Signal indices of each detector's lane, for the since-green input.
+        lane_links = {}
+        for edge in edges:
+            for lane in edge.getLanes():
+                lane_links[lane.getID()] = [
+                    c.getTLLinkIndex()
+                    for c in lane.getOutgoing()
+                    if c.getTLLinkIndex() >= 0
+                ]
+        detector_lanes = {
+            detector.get("id"): detector.get("lane")
+            for detector in ET.parse(self.detector_file).getroot()
+            if detector.tag == "inductionLoop"
+        }
+        self._detector_links = [
+            lane_links.get(detector_lanes.get(detector), [])
+            for detector in self.agent.detectors
+        ]
+
+    def _update_insertion_backlog(self) -> dict[str, int]:
+        """Count vehicles per approach edge that SUMO could not insert yet.
+
+        Also tracks how long each has been waiting to enter, so that the
+        side-road starvation objective sees the full wait.
+        """
+        pending = set(traci.simulation.getPendingVehicles())
+        for vehicle in list(self._pending_since):
+            if vehicle not in pending:  # inserted: keep its waiting-to-enter time
+                self._insertion_wait[vehicle] = (
+                    self.current_step - self._pending_since.pop(vehicle)
+                )
+        counts: dict[str, int] = {}
         for vehicle in pending:
-            route = traci.vehicle.getRoute(vehicle)
-            if route and route[0] in self._incoming_edges:
-                count += 1
-        return count
+            if vehicle not in self._first_edge:
+                route = traci.vehicle.getRoute(vehicle)
+                self._first_edge[vehicle] = route[0] if route else ""
+            edge = self._first_edge[vehicle]
+            if edge in self._incoming_edges:
+                counts[edge] = counts.get(edge, 0) + 1
+                self._pending_since.setdefault(vehicle, self.current_step)
+        return counts
+
+    def _update_since_green(self) -> None:
+        state = traci.trafficlight.getRedYellowGreenState(self.traffic_light_id)
+        for index, links in enumerate(self._detector_links):
+            green = any(i < len(state) and state[i] in "gG" for i in links)
+            self._since_green[index] = 0.0 if green else self._since_green[index] + 1
+
+    def _observation(self) -> dict[str, np.ndarray]:
+        observation = self.agent.get_observation()
+        observation["since_green"] = np.minimum(
+            self._since_green / 120.0, 1.0
+        ).astype(np.float32)
+        return observation
 
     def _finalise_reward(
         self, reward_sum: np.ndarray, measured_seconds: int
@@ -958,7 +1110,7 @@ class TrafficMORLEnv(gym.Env):
         if terminated or truncated:
             info["episode_kpis"] = dict(self.episode_kpis)
         return (
-            self.agent.get_observation(),
+            self._observation(),
             reward,
             bool(terminated),
             bool(truncated),
@@ -988,7 +1140,7 @@ class TrafficMORLEnv(gym.Env):
             )
 
     def _reward_for_metrics(self, metrics: dict[str, float]) -> np.ndarray:
-        values = dict(metrics)
+        values = {**metrics, **self._junction_now}
         penalty_sigmoid = 1.0 / (
             1.0
             + np.exp(

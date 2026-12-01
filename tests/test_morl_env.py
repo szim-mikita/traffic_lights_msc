@@ -57,8 +57,9 @@ class TrafficMORLEnvTests(unittest.TestCase):
             )
             self.assertEqual(agent.action_dim, 13)
             self.assertEqual(agent.reward_dim, 2)
-            # 12-way one-hot phase + timer + 3 x 8 detector features
-            self.assertEqual(wrapped_env.observation_space.shape, (37,))
+            # 12-way one-hot phase + timer + 4 x 8 detector features
+            # (occupancy, flow, speed, time since the lane's last green)
+            self.assertEqual(wrapped_env.observation_space.shape, (45,))
         finally:
             env.close()
 
@@ -600,11 +601,24 @@ class TrafficMORLEnvTests(unittest.TestCase):
                     ),
                 ),
             ):
-                backlog = env._insertion_backlog()
+                env.current_step = 0
+                backlog = sum(env._update_insertion_backlog().values())
                 metrics = env.agent.collect_measurements(backlog)
             self.assertEqual(backlog, 2)
             self.assertEqual(metrics["queue_length"], -(len(lanes) + 2))
             self.assertAlmostEqual(metrics["co2"], -2 * morl_env.IDLE_CO2_MG_PER_S)
+        finally:
+            env.close()
+
+    def test_main_and_side_road_are_split_by_edge_priority(self):
+        env = self._make_env(reward_components=("main_waiting", "side_max_wait"))
+        try:
+            self.assertEqual(env._main_edges, {"e32_main_e", "e32_main_w"})
+            self.assertEqual(env._side_edges, {"e32_side_n", "e32_side_s"})
+            self.assertEqual(len(env._main_lanes), 6)
+            self.assertEqual(len(env._side_lanes), 2)
+            self.assertEqual(env.observation_space["since_green"].shape, (8,))
+            self.assertTrue(all(env._detector_links))
         finally:
             env.close()
 
