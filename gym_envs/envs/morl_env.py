@@ -1367,6 +1367,91 @@ class TrafficMORLEnv(gym.Env):
             self.signal_trace = []
             self._record_signal_state()
 
+    def _used_link_indices(self) -> set[int]:
+        node = self._net.getNode(self.traffic_light_id)
+        return {
+            connection.getTLLinkIndex()
+            for edge in node.getIncoming()
+            for lane in edge.getLanes()
+            for connection in lane.getOutgoing()
+            if connection.getTLLinkIndex() >= 0
+        }
+
+    def native_plan(self, program_id: str = "0") -> list[tuple[int, int]]:
+        """The native program's greens and durations as catalogue states.
+
+        Each native green is matched to the catalogue state that gives green
+        to exactly the same signal links (``g``/``G`` both count as green), so
+        a fixed-time plan built from it uses only phases the agent can choose.
+        """
+        used = self._used_link_indices()
+
+        def greens(state):
+            return frozenset(i for i in used if i < len(state) and state[i] in "gG")
+
+        catalogue = {greens(state): index for index, state in self.agent.states.items()}
+        plan = []
+        for logic in ET.parse(self.net_file).getroot().findall("tlLogic"):
+            if logic.get("id") != self.traffic_light_id or logic.get("programID") != program_id:
+                continue
+            for phase in logic.findall("phase"):
+                state = phase.get("state", "")
+                if any(s in state for s in "yYuU") or not any(s in state for s in "gG"):
+                    continue
+                key = greens(state)
+                if key not in catalogue:
+                    raise ValueError(
+                        f"Native green {state!r} has no catalogue state with the "
+                        "same green links."
+                    )
+                plan.append((catalogue[key], int(float(phase.get("duration")))))
+        if not plan:
+            raise ValueError(f"No native program {program_id!r} for {self.traffic_light_id!r}.")
+        return plan
+
+    def activate_catalogue_fixed_time(self, plan: Sequence[tuple[int, int]]) -> None:
+        """Run a fixed-time cycle that uses only catalogue phases.
+
+        ``plan`` lists (catalogue state, green seconds) in cycle order; the
+        catalogue's own intergreen sequences connect consecutive greens, so
+        the baseline has exactly the phases and transitions the agent has.
+        """
+        if not self.is_running:
+            raise RuntimeError("SUMO simulation is not running; call reset() first.")
+        if "time_in_state_penalty" in self.reward_components:
+            raise ValueError(
+                "The time_in_state_penalty objective is only defined for "
+                "agent-controlled phases."
+            )
+        phases, kinds = [], {}
+        for position, (state_idx, green) in enumerate(plan):
+            next_idx = plan[(position + 1) % len(plan)][0]
+            kinds[len(phases)] = "main"
+            phases.append(
+                traci.trafficlight.Phase(
+                    green, self.agent.states[state_idx], green, green
+                )
+            )
+            if next_idx == state_idx:
+                continue
+            for duration, signal_state in self.agent.transitions[(state_idx, next_idx)]:
+                kinds[len(phases)] = "transition"
+                phases.append(
+                    traci.trafficlight.Phase(duration, signal_state, duration, duration)
+                )
+        program_id = "catalogue_fixed_time"
+        logic = traci.trafficlight.Logic(
+            program_id, traci.constants.TRAFFICLIGHT_TYPE_STATIC, 0, phases
+        )
+        traci.trafficlight.setProgramLogic(self.traffic_light_id, logic)
+        traci.trafficlight.setProgram(self.traffic_light_id, program_id)
+        traci.trafficlight.setPhase(self.traffic_light_id, 0)
+        self._fixed_program_phase_kinds = kinds
+        self._fixed_time_program_active = True
+        if self.record_signal_trace:
+            self.signal_trace = []
+            self._record_signal_state()
+
     def step_fixed_time(self):
         """Advance SUMO's active signal program for one action interval."""
         if not self.is_running:

@@ -17,6 +17,14 @@ from train_morl import CATALOGUE_SUMO_DIR
 
 # SUMO backend for every environment this script builds (see --sumo-backend).
 SUMO_BACKEND = DEFAULT_SUMO_BACKEND
+# Fixed-time baseline: "catalogue" runs the native program's greens and
+# durations with only catalogue phases and intergreens (what the agent can
+# use); "native" runs the network's own SUMO program unchanged.
+BASELINE = "catalogue"
+BASELINE_LABELS = {
+    "catalogue": "Fixed-time, catalogue phases (native splits)",
+    "native": "Native SUMO fixed-time",
+}
 
 # KPIs measured directly in SUMO every simulated second. They are independent
 # of the reward definition and of action length, so they are the fair basis for
@@ -107,7 +115,10 @@ def run_episode(
         base_env.record_signal_trace = capture_trace
         observation, _ = env.reset(seed=seed)
         if model is None:
-            base_env.activate_fixed_time_program(program_id)
+            if BASELINE == "native":
+                base_env.activate_fixed_time_program(program_id)
+            else:
+                base_env.activate_catalogue_fixed_time(base_env.native_plan(program_id))
 
         episode_return = np.zeros(len(base_env.reward_components), dtype=np.float64)
         elapsed_seconds = 0
@@ -299,7 +310,8 @@ def compare(
     }
     native_result = {
         **shared,
-        "policy": f"Native SUMO fixed-time (program {program_id})",
+        "policy": f"{BASELINE_LABELS[BASELINE]} (program {program_id})",
+        "baseline": BASELINE,
         "evaluation": {
             "episodes": episodes,
             "seeds": seeds,
@@ -345,7 +357,7 @@ def compare(
             writer.writerow(
                 [
                     seed,
-                    "Native SUMO fixed-time",
+                    BASELINE_LABELS[BASELINE],
                     *native_returns[index],
                     *["" for _ in additional_components],
                     *[native_kpis[index].get(name, "") for name in COMPARISON_KPIS],
@@ -357,7 +369,7 @@ def compare(
         "traffic_light_id": environment.get("traffic_light_id", "R3C2_C"),
         "states": {
             policy_name: policy_trace,
-            f"Native SUMO fixed-time (program {program_id})": native_trace,
+            f"{BASELINE_LABELS[BASELINE]} (program {program_id})": native_trace,
         },
     }
     trace_path.write_text(
@@ -433,6 +445,15 @@ def main() -> None:
     )
     parser.add_argument("--program-id", default="0")
     parser.add_argument(
+        "--baseline",
+        choices=("catalogue", "native"),
+        default="catalogue",
+        help=(
+            "catalogue (default): the native splits run with only the agent's "
+            "catalogue phases and intergreens; native: the SUMO program as is."
+        ),
+    )
+    parser.add_argument(
         "--sumo-backend",
         choices=SUMO_BACKENDS,
         default=DEFAULT_SUMO_BACKEND,
@@ -451,8 +472,9 @@ def main() -> None:
         or (args.desired_horizon is not None and args.desired_horizon <= 0)
     ):
         parser.error("--episodes, --num-seconds, and --desired-horizon must be positive.")
-    global SUMO_BACKEND
+    global SUMO_BACKEND, BASELINE
     SUMO_BACKEND = args.sumo_backend
+    BASELINE = args.baseline
     trace_seed = args.trace_seed if args.trace_seed is not None else args.seed
     if not args.seed <= trace_seed < args.seed + args.episodes:
         parser.error("--trace-seed must be included in the evaluated seed range.")

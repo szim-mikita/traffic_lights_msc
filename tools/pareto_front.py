@@ -105,6 +105,12 @@ def main():
     parser.add_argument("--num-seconds", type=int, default=None)
     parser.add_argument("--sumo-backend", choices=("traci", "libsumo"), default="traci")
     parser.add_argument("--output-dir", type=Path, default=ROOT / "runs")
+    parser.add_argument(
+        "--fixed-baseline",
+        choices=("catalogue", "native"),
+        default="catalogue",
+        help="Fixed-time point: catalogue phases with native splits, or native program.",
+    )
     parser.add_argument("--x-kpi", default=None, help="Defaults by objectives.")
     parser.add_argument("--y-kpi", default=None)
     parser.add_argument(
@@ -117,6 +123,7 @@ def main():
     global X_KPI, Y_KPI
 
     compare_morl.SUMO_BACKEND = args.sumo_backend
+    compare_morl.BASELINE = args.fixed_baseline
     results = json.loads(args.results.read_text(encoding="utf-8"))
     training, environment = results["training"], results["environment"]
     adapter = get_adapter(training.get("algorithm", "pcn"))
@@ -181,13 +188,16 @@ def main():
     xs, ys = np.asarray(points).T
     ax.scatter(xs[~front], ys[~front], color="#9aa5b1", label=f"{adapter.name.upper()} (dominated)")
     ax.scatter(xs[front], ys[front], color="#1f6feb", label=f"{adapter.name.upper()} front")
-    ax.scatter(*fixed_point, marker="*", s=220, color="#d1242f", label="Native fixed-time")
+    ax.scatter(*fixed_point, marker="*", s=220, color="#d1242f", label=compare_morl.BASELINE_LABELS[compare_morl.BASELINE])
     if args.baseline:
-        splits = json.loads(args.baseline.read_text())["splits"]
+        splits = sorted(
+            json.loads(args.baseline.read_text())["splits"],
+            key=lambda split: split["kpis"][X_KPI],
+        )
         bx = [s["kpis"][X_KPI] for s in splits]
         by = [s["kpis"][Y_KPI] for s in splits]
         ax.plot(bx, by, "s--", color="#d1242f", alpha=0.6, ms=4,
-                label="Fixed-time splits (main/side green)")
+                label="Fixed-time plans, catalogue phases (main/side green s)")
         for s, x, y in zip(splits, bx, by):
             ax.annotate(f"{s['main_green_s']}/{s['side_green_s']}", (x, y), fontsize=7,
                         xytext=(3, 3), textcoords="offset points", color="#d1242f")
