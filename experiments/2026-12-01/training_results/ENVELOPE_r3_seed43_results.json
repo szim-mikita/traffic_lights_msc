@@ -1,0 +1,108 @@
+{
+  "created_at_utc": "2026-12-01T14:07:21.927565+00:00",
+  "model_path": "weights/ENVELOPE_r3_seed43.tar",
+  "environment": {
+    "class": "TrafficMORLEnv",
+    "traffic_light_id": "R3C2_C",
+    "simulation_time": 900,
+    "random_traffic": true,
+    "sumo_backend": "libsumo",
+    "count_insertion_backlog": true,
+    "route_file": null,
+    "flow_range": [
+      100,
+      600
+    ],
+    "reward_components": [
+      "co2",
+      "queue_length"
+    ],
+    "reward_normalization": "scaled_sum",
+    "reward_scales": [
+      10000.0,
+      10.0
+    ],
+    "measure_during_transition": true,
+    "scenario_seeds": null,
+    "min_green_time": 5,
+    "state_penalty_threshold": 45.0,
+    "state_penalty_steepness": 0.1,
+    "actuated_max_green_time": 60
+  },
+  "training": {
+    "algorithm": "envelope",
+    "total_timesteps": 300000,
+    "seed": 43,
+    "ref_point": [
+      -90000.0,
+      -90000.0
+    ],
+    "max_return": [
+      0.0,
+      0.0
+    ],
+    "learning_rate": 0.001,
+    "gamma": 0.99,
+    "batch_size": 64,
+    "hidden_dim": 64,
+    "epsilon_start": 1.0,
+    "epsilon_end": 0.05,
+    "epsilon_decay_steps": 100000,
+    "buffer_size": 100000,
+    "learning_starts": 1000,
+    "num_eval_weights_for_eval": 50,
+    "evaluation_weights": [
+      0.5,
+      0.5
+    ],
+    "actuated_exploration_probability": 0.0,
+    "random_phase_exploration_probability": 1.0,
+    "actuated_exploration_actions": 0,
+    "random_phase_exploration_actions": 63455
+  },
+  "evaluation": {
+    "episodes": 10,
+    "returns": [
+      [
+        -4155.724261164665,
+        -1287.4000007659197
+      ],
+      [
+        -5620.34856402874,
+        -2031.0000031366944
+      ],
+      [
+        -2257.567673921585,
+        -614.5999997034669
+      ],
+      [
+        -10192.59487324953,
+        -4855.899977065623
+      ],
+      [
+        -3731.8482399582863,
+        -1142.7000032439828
+      ],
+      [
+        -4857.325080990791,
+        -1638.6999939084053
+      ],
+      [
+        -5543.137347012758,
+        -1992.0000108480453
+      ],
+      [
+        -4028.233742237091,
+        -1219.299997113645
+      ],
+      [
+        -8306.76633298397,
+        -3698.299999549985
+      ],
+      [
+        -3274.7328533530235,
+        -866.2999990135431
+      ]
+    ]
+  }
+}
