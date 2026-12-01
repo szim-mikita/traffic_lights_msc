@@ -99,6 +99,14 @@ The network input contains only data a real controller has. These are the loop d
 \item \textbf{Actuated exploration:} the SUMO-actuated 13th action cycles through all 12 states and on its own is about four times worse than fixed-time. It is switched off in the experiments (\code{--actuated-exploration-probability 0}).
 \end{itemize}
 
+\subsection{What the seeds mean}
+The experiments use two kinds of seed with different meanings:
+\begin{itemize}
+\item \textbf{Training seed} (42, 43, 44): fixes a training run. It determines the network's initial weights, the random exploration decisions and the sequence of traffic episodes seen during training. Models trained with the same setup but different training seeds are independent repetitions of the same method. The spread between them shows how reliable the method is: a setup that works on one seed only is not enough.
+\item \textbf{Traffic (evaluation) seed} (from 100 upwards): fixes one traffic situation, i.e.\ the per-lane demand, arrival times, routes and SUMO's internal randomness. On the same traffic seed every controller faces exactly the same traffic, so results can be compared pairwise. Evaluation seeds never occur in training, so the measured result refers to unseen traffic.
+\end{itemize}
+In the tables and figures a point is typically the mean over 10--20 traffic seeds, while ``Envelope seed 43'' denotes the model trained with training seed 43. With PCN's scenario pool (\code{--scenario-pool}), the training traffic comes from 8 fixed traffic seeds derived from the training seed. \code{tools/traffic\_states.py} combines the traffic seed with a fixed main/side demand.
+
 \subsection{Evaluation}
 \begin{itemize}
 \item \textbf{Pareto front} (\code{tools/pareto\_front.py}): the learned policy family is evaluated over a weight grid (Envelope) or the saved target returns (PCN/LCN). The same held-out seeds are used throughout, and the fixed-time point and front are plotted alongside.

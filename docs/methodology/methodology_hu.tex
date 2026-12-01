@@ -100,6 +100,14 @@ A háló bemenete kizárólag valós vezérlőben is elérhető adat: a hurokdet
 \item \textbf{Aktuált felfedezés:} a SUMO-aktuált 13. akció mind a 12 állapoton végigciklizál, és önmagában kb. négyszer rosszabb a fixidősnél. A kísérletekben kikapcsoltuk (\code{--actuated-exploration-probability 0}).
 \end{itemize}
 
+\subsection{A seedek jelentése}
+A kísérletekben kétféle seed szerepel, és ezek mást jelentenek:
+\begin{itemize}
+\item \textbf{Tanítási seed} (42, 43, 44): a tanítási futást rögzíti. Meghatározza a neurális háló kezdeti súlyait, a felfedezés véletlen döntéseit és azt, hogy a tanítás milyen forgalmi epizódokat lát, egymás után. Ugyanazzal a beállítással, de más tanítási seeddel kapott modellek ugyanannak a módszernek független ismétlései. A köztük lévő eltérés a módszer megbízhatóságát mutatja: ha egy beállítás csak egy seeden működik, az nem elég.
+\item \textbf{Forgalmi (kiértékelési) seed} (100-tól felfelé): egy konkrét forgalmi helyzetet rögzít, azaz a sávonkénti intenzitásokat, az érkezési időpontokat, az útvonalakat és a SUMO belső véletlenjét. Ugyanazon a forgalmi seeden minden vezérlő pontosan ugyanazt a forgalmat kapja, ezért az eredmények párosan összevethetők. A kiértékelés seedjei soha nem szerepelnek a tanításban, így a mért eredmény új forgalomra vonatkozik.
+\end{itemize}
+A táblázatokban és ábrákon egy pont jellemzően 10--20 forgalmi seed átlaga. Az „Envelope seed 43” pedig a 43-as tanítási seeddel betanított modellt jelöli. A PCN szcenárió-készleténél (\code{--scenario-pool}) a tanítási forgalmat a tanítási seedből levezetett 8 rögzített forgalmi seed adja. A \code{tools/traffic\_states.py} a forgalmi seedet a rögzített főút/mellékút-terheléssel kombinálja.
+
 \subsection{Kiértékelés}
 \begin{itemize}
 \item \textbf{Pareto-front} (\code{tools/pareto\_front.py}): a tanult politikacsaládot az Envelope-nál súlyrácson, a PCN/LCN-nél az elmentett célhozamokon értékeljük ki, azonos független seedeken, a fixidős pont és front mellett.
