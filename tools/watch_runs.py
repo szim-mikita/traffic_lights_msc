@@ -109,7 +109,12 @@ def render(args):
         total = last.get("total_timesteps") or 0
         recent = records[-10:]
         wait = [r["kpis"].get("total_waiting_vehicle_seconds", 0) for r in records]
-        co2 = sum(r["kpis"].get("total_co2_g", 0) for r in recent) / len(recent) / 1000
+        # CO2 including vehicles stuck outside full lanes: on-lane CO2 alone
+        # drops when a policy blocks an approach.
+        co2 = sum(
+            r["kpis"].get("total_co2_incl_backlog_g", r["kpis"].get("total_co2_g", 0))
+            for r in recent
+        ) / len(recent) / 1000
         mean_wait = sum(wait[-10:]) / len(wait[-10:])
         stale = " (idle)" if time.time() - mtime > 600 else ""
         lines.append(
