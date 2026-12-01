@@ -1,0 +1,170 @@
+\input{preamble}
+\setdefaultlanguage{english}
+
+\title{Methodological changes in the MORL traffic-signal control project}
+\author{Review and fixes for the \code{szim-mikita/traffic\_lights\_msc} code base}
+\date{1 December 2026}
+
+\begin{document}
+\maketitle
+
+\begin{abstract}
+This report summarises the methodological flaws found in the multi-objective reinforcement learning (MORL) traffic-signal controller, how they were fixed, and what the corrected experiments show. The key finding is that the original reward aggregation rewarded frequent phase switching and compared the learned policy with the fixed-time plan on different scales, so earlier results were not valid. After the fixes, the reward ranks policies the same way as the traffic measurements taken in SUMO. An Envelope agent beats the fixed-time plan by a wide margin in part of the traffic states and loses in others. All changes are on the \code{fix/morl-reward-and-evaluation} branch, based on the \code{morl} branch.
+\end{abstract}
+
+\tableofcontents
+
+\section{Starting point}
+The system is a SUMO simulation of a single signalised junction (\code{R3C2\_C}). The main road runs east--west with 3 lanes per direction, the side road north--south with 1 lane per direction. The controller's actions are the 12 green states of the signal catalogue, plus a 13th action that hands control to SUMO's actuated controller. Between two greens the catalogue's yellow/red intergreen sequence runs, and every decision is followed by at least 5\,s of green. Training uses the PCN, LCN and Envelope algorithms of \code{morl-baselines}. Evaluation compares the policy with the network's native fixed-time program.
+
+\begin{figure}[H]
+\centering
+\pipeline{Policy\\(PCN / Envelope)}{Observation: loop detectors\\+ controller state}{green state}{SUMO\\(one junction)}{Vector reward\\(training only)}{SUMO KPIs\\(for comparison)}{The reward uses simulator data; the policy only sees data a real controller has.}
+\caption{The corrected training and evaluation loop. Reward and KPIs are computed separately: policies are compared on SUMO measurements that do not depend on the reward.}
+\end{figure}
+
+\section{Methodological flaws and fixes}
+
+\subsection{Reward aggregation: per-second sum instead of per-action average}
+\textbf{Problem.} In the default \code{normalized\_average} mode, an action's reward was the \emph{average} over its seconds. Actions have different lengths, though: staying lasts 5\,s, switching 3--7\,s of intergreen plus 5\,s of green. The episode return (a sum of averages) therefore scaled with the \emph{number} of decisions, not with elapsed time. For cost objectives, fewer and longer actions gave a smaller negative return. On top of that, intergreen seconds were not measured at all, although that is exactly when queues grow. Together these two flaws rewarded constant switching.
+
+\textbf{Fix.} The new default is \code{scaled\_sum}: the reward of objective $k$ is
+\begin{equation}
+r^{(k)}_t \;=\; \frac{1}{s_k}\sum_{\tau \in \text{action } t} m_k(\tau),
+\end{equation}
+summed over \emph{every} simulated second of the action, intergreens included, with a fixed scale $s_k$. The episode return is then the total cost, whatever the number of actions. The averaging modes remain only to reproduce old results, with a warning.
+
+\textbf{Check.} \code{tools/sanity\_check\_reward.py} runs three fixed policies on the same traffic: always switch, never switch, and fixed-time. It then checks that the ranking by return matches the ranking by SUMO measurements. Before the fix it did not; after the fix it matches for both objectives on 5 seeds (Figure~\ref{fig:bias}).
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=\linewidth]{reward_bias.png}
+\caption{The old return ranked \emph{always switch} best, although SUMO measured the longest queues for it. The per-second sum ranks correctly.}
+\label{fig:bias}
+\end{figure}
+
+\subsection{Fair comparison: SUMO measurements independent of the reward}
+\textbf{Problem.} A fixed-time episode always consisted of 5\,s steps with every second measured. The learned policy had fewer, longer steps with unmeasured intergreens. The two ``returns'' were therefore systematically biased in favour of the learned policy.
+
+\textbf{Fix.} Every simulated second, independently of the reward, the environment records traffic KPIs: total waiting (halted vehicle$\cdot$s), CO$_2$, arrived and departed vehicles, teleports, collisions, main- and side-road waiting, longest side-road wait, mean speed, and throughput (veh/h). Comparison and evaluation tools use these KPIs.
+
+\subsection{Fixed-time baseline using only the agent's phases}
+The native program's two greens correspond exactly to two catalogue states (\code{rrrGGGGrrrrGGGG}, \code{GGgrrrrrGGgrrrr}). The difference lies in the intergreens: 3\,s yellow and 1\,s red in the native program, 5--7\,s with red-yellow in the catalogue. The new default baseline (\code{activate\_catalogue\_fixed\_time}) runs the native green times (42/41\,s) with the catalogue's phases and intergreens. It therefore has exactly the same means as the agent. Sweeping 35 green-time combinations gives a fixed-time front (Figure~\ref{fig:fixedfront}).
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=0.72\linewidth]{fixed_time_front.png}
+\caption{Fixed-time plans using only catalogue phases: the trade-off between main-road waiting and the longest side-road wait. The star is the native 42/41\,s split.}
+\label{fig:fixedfront}
+\end{figure}
+
+\subsection{Conflicting priority greens in the catalogue}
+In 10 of the 12 green states, two movements that cross according to the junction's conflict matrix both had priority green (``G''), for example a through movement and the opposing left turn. \code{tools/fix\_conflicting\_greens.py} uses the junction's own right-of-way matrix to give the yielding movement a permissive green (``g''), and a test checks that no conflict remains. The simulation now also runs with collision checks inside the junction.
+
+\subsection{Vehicles that cannot enter (insertion backlog)}
+\textbf{Problem.} When an approach gets no green for a long time, its lanes fill up and newly arriving vehicles cannot even enter: they wait in SUMO's insertion queue. Neither objective saw them, so blocking an approach looked cheap. This is why Envelope learned never to switch.
+
+\textbf{Fix.} Vehicles that cannot enter now count as queued, and as idling for CO$_2$:
+\begin{equation}
+m_{\text{queue}}(\tau) = -\bigl(H(\tau) + B(\tau)\bigr),\qquad
+m_{\text{CO}_2}(\tau) = -\bigl(E(\tau) + c_{\text{idle}}\,B(\tau)\bigr),
+\end{equation}
+where $H$ is the number of halted vehicles on the approach lanes, $B$ the number that cannot enter, $E$ the CO$_2$ emitted on the lanes, and $c_{\text{idle}} = 1521$\,mg/s the idle emission of a SUMO passenger car (median measured on this network). The KPIs always include the backlog.
+
+\subsection{Objectives: a real trade-off instead of efficiency only}
+At this junction, CO$_2$, waiting and throughput measure practically the same thing. Over 69 evaluated policies the correlations are $+0.994$ and $-0.94$ (Figure~\ref{fig:corr}). With such objectives the Pareto front is one-dimensional, and multi-objective learning has nothing to add. Two conflicting objectives were therefore introduced:
+\begin{align}
+m_{\text{main}}(\tau) &= -\bigl(H_{\text{main}}(\tau) + B_{\text{main}}(\tau)\bigr),\\
+m_{\text{side}}(\tau) &= -\max_{v \in \text{side road}} w_v(\tau),
+\end{align}
+where $w_v$ is the vehicle's waiting time so far, including time spent unable to enter. The main road is the set of approaches with the highest SUMO priority. The first objective measures main-road efficiency, the second side-road starvation. CO$_2$, throughput and mean speed remain as KPIs.
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=0.9\linewidth]{objective_correlation.png}
+\caption{Waiting, CO$_2$ and throughput move together, so they do not form a genuine multi-objective problem.}
+\label{fig:corr}
+\end{figure}
+
+\subsection{Observation: only real detector data}
+The network input contains only data a real controller has. These are the loop detectors' occupancy, vehicle count and speed during the last action, the controller's own phase (one-hot, instead of an index) and phase timer, and the time since each detector's lane last had green. Simulator data (halted vehicles, insertion backlog, CO$_2$) appear only in the reward, which is needed for training only.
+
+\subsection{Training procedure}
+\begin{itemize}
+\item \textbf{Time limit:} the end of an episode is a truncation, not a terminal state. This matters for the value-based Envelope.
+\item \textbf{Seeding:} the library resets the environment without a seed, so the environment is seeded once. The final evaluation uses its own RNG stream.
+\item \textbf{Needless evaluation:} PCN/LCN evaluated and wrote a checkpoint after nearly every iteration, even with logging off. This is now switched off.
+\item \textbf{Defaults:} \code{scaling\_factor}, \code{max\_return} and \code{ref\_point} now match the reward scale; Envelope uses $\gamma = 0.99$, PCN/LCN $\gamma = 1$.
+\item \textbf{Traffic:} Poisson arrivals, with no silent clipping of the requested rate. Optional fixed scenario pool (\code{--scenario-pool}) and fixed main/side demand (\code{group\_flows}).
+\item \textbf{Actuated exploration:} the SUMO-actuated 13th action cycles through all 12 states and on its own is about four times worse than fixed-time. It is switched off in the experiments (\code{--actuated-exploration-probability 0}).
+\end{itemize}
+
+\subsection{Evaluation}
+\begin{itemize}
+\item \textbf{Pareto front} (\code{tools/pareto\_front.py}): the learned policy family is evaluated over a weight grid (Envelope) or the saved target returns (PCN/LCN). The same held-out seeds are used throughout, and the fixed-time point and front are plotted alongside.
+\item \textbf{Traffic states} (\code{tools/traffic\_states.py}): a grid of fixed main- and side-road demands. Each controller runs on the same seeds, and a heatmap shows the difference from fixed-time.
+\end{itemize}
+
+\subsection{Infrastructure}
+\code{--sumo-backend libsumo} runs SUMO inside the Python process. Results are identical to TraCI and runs are about 15--25 times faster. For live monitoring, each episode is appended as a JSON line (terminal view: \code{tools/watch\_runs.py}) and optionally logged to W\&B (\code{--wandb}).
+
+\section{Results}
+\begin{table}[H]
+\centering\small
+\begin{tabularx}{\linewidth}{l X X}
+\toprule
+Round & Setup & Result versus fixed-time \\
+\midrule
+1 & PCN, 30\,000 steps, with actuated exploration & worse: 22\,285 vs.\ 11\,241 veh$\cdot$s waiting; the policy uses the actuated action 94\% of the time \\
+2 & PCN and Envelope, 300\,000 steps, no actuated exploration & worse; PCN switches far too often (71--85 switches per 900\,s), Envelope never switches \\
+3 & + insertion backlog in the objectives & Envelope better on 2 of 3 seeds: best point $-16\%$ waiting, $-4\%$ CO$_2$; PCN worse \\
+4 & main vs.\ side road objectives & Envelope only finds the two extremes (always main / always side road) \\
+5 & + time-since-green input, 1M steps, larger network & in progress \\
+\bottomrule
+\end{tabularx}
+\caption{Summary of the experimental rounds. Every figure is the mean over 10--20 held-out traffic seeds, 900\,s episodes.}
+\end{table}
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=0.8\linewidth]{round3_fronts.png}
+\caption{Round 3: Envelope points next to fixed-time control. The points lie close to a line because the two objectives move together.}
+\end{figure}
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=0.8\linewidth]{round4_fronts.png}
+\caption{Round 4: main vs.\ side road. Envelope sits at the two ends of the front and does not reach the middle part of the fixed-time front.}
+\end{figure}
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=\linewidth]{traffic_states.png}
+\caption{Controllers in 16 traffic states. The round-3 Envelope wins big under one-sided demand (e.g.\ $-49\%$ to $-72\%$ waiting with a heavy side road), is roughly level under balanced demand, and loses in light traffic. The round-4 model is worse everywhere.}
+\label{fig:states}
+\end{figure}
+
+\textbf{Interpretation.} Adaptive control is neither better nor worse than fixed-time in general. It wins where demand differs from what the fixed-time plan was tuned for. It loses where the fixed-time plan fits, or where there is hardly any traffic. The round-3 model barely adapts its green split to demand: in every state the side road gets 78--85\% of the green. That is why it wins under heavy side-road demand and loses in light traffic. Round 5 aims to fix this.
+
+\section{Open questions}
+\begin{itemize}
+\item \textbf{Time-varying traffic.} Demand is currently constant within an episode, which favours fixed-time plans. A peak profile or shifting turning shares would show the value of adaptivity better.
+\item \textbf{Exploration.} With main/side objectives, the agent does not find cyclic policies. Possible directions are a denser side-road objective (penalising every wait above 60\,s) and seeding PCN with fixed-time episodes.
+\item \textbf{Seed dependence.} Results depend strongly on the training seed. The thesis should report at least 3--5 seeds with their spread.
+\end{itemize}
+
+\section{Reproduction}
+\begin{verbatim}
+git checkout fix/morl-reward-and-evaluation
+python tools/sanity_check_reward.py --seeds 1 2 3 --sumo-backend libsumo
+python train_morl.py --algorithm envelope --reward-components co2 queue_length \
+  --num-seconds 900 --total-timesteps 300000 --seed 43 \
+  --actuated-exploration-probability 0 --sumo-backend libsumo
+python tools/pareto_front.py runs/<date>/<run>_results.json \
+  --sumo-backend libsumo
+python tools/fixed_split_baseline.py --sumo-backend libsumo
+python tools/traffic_states.py \
+  --policy runs/<date>/<run>_results.json:0,1 --sumo-backend libsumo
+\end{verbatim}
+
+\end{document}

@@ -1,0 +1,58 @@
+% Shared preamble of the methodology report (compile with XeLaTeX).
+\documentclass[11pt,a4paper]{article}
+\usepackage{fontspec}
+\usepackage{polyglossia}
+\setmainfont{PT Serif}
+\setsansfont{PT Sans}
+\setmonofont{PT Mono}[Scale=0.9]
+\newfontfamily\cyrillicfont{PT Serif}[Ligatures=TeX]
+\newfontfamily\cyrillicfontsf{PT Sans}[Ligatures=TeX]
+\newfontfamily\cyrillicfonttt{PT Mono}[Scale=0.9]
+\usepackage[margin=2.3cm]{geometry}
+\usepackage{amsmath,amssymb}
+\usepackage{graphicx}
+\usepackage{booktabs}
+\usepackage{tabularx}
+\usepackage{array}
+\usepackage{xcolor}
+\usepackage{caption}
+\usepackage{float}
+\usepackage{enumitem}
+\usepackage{tikz}
+\usetikzlibrary{arrows.meta,positioning,fit,backgrounds}
+\usepackage[hidelinks]{hyperref}
+\graphicspath{{figures/}}
+\setlist{itemsep=2pt,topsep=4pt}
+\setlength{\parskip}{4pt}
+\setlength{\parindent}{0pt}
+\captionsetup{font=small,labelfont=bf}
+\newcommand{\code}[1]{\texttt{#1}}
+\definecolor{boxblue}{HTML}{DDEBFF}
+\definecolor{boxgreen}{HTML}{DFF5E3}
+\definecolor{boxred}{HTML}{FDE2E1}
+\definecolor{boxgray}{HTML}{EEF0F2}
+\tikzset{
+  blk/.style={draw, rounded corners=2pt, align=center, minimum height=1.0cm,
+              text width=3.2cm, font=\small,
+              execute at begin node={\hyphenpenalty=10000}},
+  arr/.style={-{Stealth[length=2.2mm]}, thick},
+}
+% \pipeline{policy}{observation}{action}{simulator}{reward}{kpi}{training-only note}
+\newcommand{\pipeline}[7]{%
+\begin{tikzpicture}[node distance=0.9cm and 2.1cm]
+  \node[blk, fill=boxblue] (pol) {#1};
+  \node[blk, fill=boxgray, right=of pol] (sim) {#4};
+  \node[blk, fill=boxgreen, above=0.8cm of sim, text width=4.6cm] (obs) {#2};
+  \node[blk, fill=boxred, below=0.8cm of sim, text width=4.6cm] (rew) {#5};
+  \node[blk, fill=boxgray, right=1.4cm of sim, text width=3.0cm] (kpi) {#6};
+  \draw[arr] (pol) -- node[above, font=\scriptsize, align=center]{#3} (sim);
+  \draw[arr] (sim) -- (obs);
+  \draw[arr] (obs.west) -| (pol.north);
+  \draw[arr] (sim) -- (rew);
+  \draw[arr, dashed] (rew.west) -| (pol.south);
+  \draw[arr] (sim) -- (kpi);
+  \node[font=\scriptsize, below=0.15cm of rew, text width=7cm, align=center,
+        execute at begin node={\hyphenpenalty=10000}] {#7};
+\end{tikzpicture}}
+\sloppy
+\emergencystretch=3em

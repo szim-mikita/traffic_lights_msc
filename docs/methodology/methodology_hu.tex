@@ -1,0 +1,171 @@
+\input{preamble}
+\setdefaultlanguage{hungarian}
+\setotherlanguage{english}
+
+\title{Módszertani változások a MORL jelzőlámpa-vezérlő projektben}
+\author{Áttekintés és javítások a \code{szim-mikita/traffic\_lights\_msc} kódbázishoz}
+\date{2026. december 1.}
+
+\begin{document}
+\maketitle
+
+\begin{abstract}
+A dokumentum összefoglalja, milyen módszertani hibákat találtunk a többcélú megerősítéses tanuláson (MORL) alapuló jelzőlámpa-vezérlő kódjában, hogyan javítottuk őket, és mit mutatnak a javított kísérletek. A legfontosabb megállapítás: az eredeti jutalom-aggregálás a gyakori fázisváltást jutalmazta, és a tanult politikát nem azonos mércével hasonlította a fixidős vezérléshez. Ezért a korábbi eredmények nem voltak érvényesek. A javítások után a jutalom ugyanúgy rangsorolja a politikákat, mint a SUMO-ban mért forgalmi mutatók. Egy Envelope-ágens a forgalmi helyzetek egy részében jelentősen jobb a fixidős vezérlésnél, máshol viszont rosszabb. Minden változtatás a \code{fix/morl-reward-and-evaluation} ágon van, amely a \code{morl} ágból indul.
+\end{abstract}
+
+\tableofcontents
+
+\section{Kiindulási állapot}
+A vizsgált rendszer egyetlen jelzőlámpás csomópont (\code{R3C2\_C}) SUMO-szimulációja. A főút kelet--nyugati irányú, irányonként 3 sávos, a mellékút észak--déli irányú, irányonként 1 sávos. A vezérlő akciói a jelzőlámpa-katalógus 12 zöld állapota (és egy, a SUMO aktuált vezérlőjére átadó 13. akció). Két zöld állapot között a katalógusban rögzített sárga/piros átmeneti sorozat fut, minden döntés után legalább 5\,s zöld következik. A tanítás a \code{morl-baselines} könyvtár PCN, LCN és Envelope algoritmusaival történik, a kiértékelés a hálózat natív fixidős programjával való összehasonlítás.
+
+\begin{figure}[H]
+\centering
+\pipeline{Politika\\(PCN / Envelope)}{Megfigyelés: hurokdetektorok\\+ vezérlő saját állapota}{zöld állapot}{SUMO\\(egy csomópont)}{Vektoriális jutalom\\(csak tanításhoz)}{SUMO KPI-k\\(összehasonlításhoz)}{A jutalom a szimulátor adatait használja, a politika viszont csak valós vezérlőben is elérhető adatot lát.}
+\caption{A javított tanítási és kiértékelési lánc. A jutalom és a KPI külön számolódik: a politikák összehasonlítása a jutalomtól független SUMO-mérésekkel történik.}
+\end{figure}
+
+\section{Módszertani hibák és javításuk}
+
+\subsection{Jutalom-aggregálás: akciónkénti átlag helyett másodpercenkénti összeg}
+\textbf{Probléma.} Az alapértelmezett \code{normalized\_average} módban egy akció jutalma az akció másodperceire vett \emph{átlag} volt. Az akciók hossza azonban változó: maradás 5\,s, váltás 3--7\,s átmenet plusz 5\,s zöld. Az epizód hozama (az átlagok összege) így a döntések \emph{számával} skálázódott, nem az eltelt idővel. Költség-céloknál a kevesebb, hosszabb akció kisebb negatív hozamot adott. Ráadásul az átmeneti (sárga/piros) másodpercek nem voltak mérve, pedig éppen ekkor nő a sor. Együtt ez a két hiba a folyamatos váltást jutalmazta.
+
+\textbf{Javítás.} Az új alapértelmezés a \code{scaled\_sum}: a $k$-adik cél jutalma
+\begin{equation}
+r^{(k)}_t \;=\; \frac{1}{s_k}\sum_{\tau \in \text{akció } t} m_k(\tau),
+\end{equation}
+ahol az összeg az akció \emph{minden} szimulált másodpercére fut, az átmenetekkel együtt, $s_k$ pedig rögzített skála. Így az epizód hozama a teljes költség, függetlenül attól, hány akció történt. Az átlagoló módok csak régi eredmények reprodukálására maradtak meg, figyelmeztetéssel.
+
+\textbf{Ellenőrzés.} Az \code{tools/sanity\_check\_reward.py} három rögzített politikát futtat azonos forgalmon: „mindig vált”, „sosem vált” és fixidős. Ezután ellenőrzi, hogy a hozam szerinti sorrend megegyezik-e a SUMO-ban mért sorrenddel. A javítás előtt nem egyezett, utána 5 seeden mindkét célra egyezik (\ref{fig:bias}.~ábra).
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=\linewidth]{reward_bias.png}
+\caption{A régi hozam a „mindig vált” politikát mutatta legjobbnak, pedig a SUMO-ban mérve ott volt a legnagyobb a sor. A másodpercenkénti összeg már helyesen rangsorol.}
+\label{fig:bias}
+\end{figure}
+
+\subsection{Tisztességes összehasonlítás: jutalomtól független SUMO-mutatók}
+\textbf{Probléma.} A fixidős vezérlés epizódja mindig 5\,s-os lépésekből állt, és minden másodperce mérve volt. A tanult politikáé kevesebb, hosszabb lépésből, átmenetek mérése nélkül. A két „hozam” így szisztematikusan a tanult politikának kedvezett.
+
+\textbf{Javítás.} A környezet minden szimulált másodpercben, a jutalomtól függetlenül rögzíti a forgalmi mutatókat (KPI): teljes várakozás (álló jármű$\cdot$s), CO$_2$, kijutott és elindult járművek, teleportok, ütközések, főúti és mellékúti várakozás, leghosszabb mellékúti várakozás, átlagsebesség, áteresztés (jármű/óra). Az összehasonlító és kiértékelő eszközök ezekre épülnek.
+
+\subsection{Fixidős alapvonal csak az ágens fázisaival}
+A natív program két zöldje pontosan két katalógus-állapotnak felel meg (\code{rrrGGGGrrrrGGGG}, \code{GGgrrrrrGGgrrrr}). Az eltérés az átmenetekben van: a natív programban 3\,s sárga és 1\,s piros, a katalógusban 5--7\,s, piros-sárgával. Az új alapértelmezett alapvonal (\code{activate\_catalogue\_fixed\_time}) a natív zöldidőket (42/41\,s) a katalógus fázisaival és átmeneteivel futtatja. Így az alapvonal pontosan azokkal az eszközökkel dolgozik, mint az ágens. 35 zöldidő-kombinációból a fixidős front is előáll (\ref{fig:fixedfront}.~ábra).
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=0.72\linewidth]{fixed_time_front.png}
+\caption{Fixidős tervek csak katalógus-fázisokkal: a főúti várakozás és a leghosszabb mellékúti várakozás közötti trade-off. A csillag a natív 42/41\,s-os split.}
+\label{fig:fixedfront}
+\end{figure}
+
+\subsection{Ütköző elsőbbségi zöldek a katalógusban}
+A 12 zöld állapotból 10-ben volt olyan „G” (elsőbbségi zöld) pár, amely a csomópont ütközési mátrixa szerint egymást keresztezi, például az egyenesen haladó és a szemből balra kanyarodó irány. A \code{tools/fix\_conflicting\_greens.py} a csomópont saját elsőbbségi mátrixa alapján a kitérésre kötelezett irányt „g”-re (engedményes zöld) állítja, a teszt pedig ellenőrzi, hogy nem maradt ütközés. Emellett a szimuláció bekapcsolt csomóponti ütközés-ellenőrzéssel fut.
+
+\subsection{Be nem jutott járművek (beszúrási sor)}
+\textbf{Probléma.} Ha egy irány sokáig nem kap zöldet, a sávok megtelnek, és az újonnan érkező járművek el sem tudnak indulni: a SUMO beszúrási sorában várnak. Ezek a járművek egyik célfüggvénynek sem voltak láthatók, ezért a blokkolás „olcsónak” tűnt. Az Envelope ezért tanulta meg, hogy soha ne váltson.
+
+\textbf{Javítás.} A be nem jutott járművek a sorba álló járműként, a CO$_2$-be alapjárati kibocsátással számítanak:
+\begin{equation}
+m_{\text{sor}}(\tau) = -\bigl(H(\tau) + B(\tau)\bigr),\qquad
+m_{\text{CO}_2}(\tau) = -\bigl(E(\tau) + c_{\text{idle}}\,B(\tau)\bigr),
+\end{equation}
+ahol $H$ a bejövő sávokon álló járművek, $B$ a be nem jutott járművek száma, $E$ a sávok CO$_2$-kibocsátása, $c_{\text{idle}} = 1521$\,mg/s pedig a SUMO alapjárati kibocsátása (ezen a hálón mért medián). A KPI-k a beszúrási sort mindig tartalmazzák.
+
+\subsection{Célfüggvények: hatékonyság helyett valódi trade-off}
+A CO$_2$, a várakozás és az áteresztés ezen a csomóponton gyakorlatilag ugyanazt méri: 69 kiértékelt politikán a korreláció $+0{,}994$, illetve $-0{,}94$ (\ref{fig:corr}.~ábra). Ilyen célokkal a Pareto-front egydimenziós, a többcélú tanulásnak nincs mondanivalója. Ezért két ütköző cél készült:
+\begin{align}
+m_{\text{főút}}(\tau) &= -\bigl(H_{\text{főút}}(\tau) + B_{\text{főút}}(\tau)\bigr),\\
+m_{\text{mellékút}}(\tau) &= -\max_{v \in \text{mellékút}} w_v(\tau),
+\end{align}
+ahol $w_v$ a jármű eddigi várakozása, a bejutásra várással együtt. Főútnak a legmagasabb SUMO-prioritású ágak számítanak. Az első cél a főút hatékonyságát, a második a mellékút kiéheztetését méri. A CO$_2$, az áteresztés és az átlagsebesség KPI-ként marad.
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=0.9\linewidth]{objective_correlation.png}
+\caption{A várakozás, a CO$_2$ és az áteresztés együtt mozog, ezért ezek nem alkotnak valódi többcélú problémát.}
+\label{fig:corr}
+\end{figure}
+
+\subsection{Megfigyelés: csak valós detektor-adat}
+A háló bemenete kizárólag valós vezérlőben is elérhető adat: a hurokdetektorok foglaltsága, áthaladó járműszáma és sebessége az utolsó akció alatt, a vezérlő saját fázisa (one-hot kódolással, a korábbi sorszám helyett) és fázisideje, valamint az, hogy a detektor sávja mióta nem kapott zöldet. A szimulátor-adatok (álló járművek, beszúrási sor, CO$_2$) csak a jutalomban szerepelnek, tehát csak a tanításhoz kellenek.
+
+\subsection{Tanítási folyamat}
+\begin{itemize}
+\item \textbf{Időkorlát:} az epizód vége csonkolás (\code{truncated}), nem végállapot. Ez az értékalapú Envelope-nál számít.
+\item \textbf{Seedelés:} a könyvtár seed nélkül reseteli a környezetet, ezért a környezetet egyszer seedeljük. A végső kiértékelés külön RNG-folyamot kap.
+\item \textbf{Felesleges kiértékelés:} a PCN/LCN szinte minden iteráció után kiértékelt és checkpointot írt, naplózás nélkül is. Ezt kikapcsoltuk.
+\item \textbf{Alapértékek:} skálához illő \code{scaling\_factor}/\code{max\_return}/\code{ref\_point}; az Envelope $\gamma = 0{,}99$, a PCN/LCN $\gamma = 1$.
+\item \textbf{Forgalom:} Poisson-érkezések, a megadott intenzitás csendes levágása nélkül. Opcionális rögzített szcenárió-készlet (\code{--scenario-pool}) és rögzített főút/mellékút-terhelés (\code{group\_flows}).
+\item \textbf{Aktuált felfedezés:} a SUMO-aktuált 13. akció mind a 12 állapoton végigciklizál, és önmagában kb. négyszer rosszabb a fixidősnél. A kísérletekben kikapcsoltuk (\code{--actuated-exploration-probability 0}).
+\end{itemize}
+
+\subsection{Kiértékelés}
+\begin{itemize}
+\item \textbf{Pareto-front} (\code{tools/pareto\_front.py}): a tanult politikacsaládot az Envelope-nál súlyrácson, a PCN/LCN-nél az elmentett célhozamokon értékeljük ki, azonos független seedeken, a fixidős pont és front mellett.
+\item \textbf{Forgalmi állapotok} (\code{tools/traffic\_states.py}): rögzített főúti és mellékúti terhelésű rács, vezérlőnként azonos seedekkel, a fixidőshöz viszonyított eltérés hőtérképen.
+\end{itemize}
+
+\subsection{Infrastruktúra}
+A \code{--sumo-backend libsumo} kapcsoló a SUMO-t a Python-folyamaton belül futtatja. Az eredmény a TraCI-éval azonos, a futás kb. 15--25-ször gyorsabb. Az élő követéshez minden epizód egy JSONL-sorba kerül (\code{tools/watch\_runs.py} terminálnézet), és opcionálisan W\&B-be (\code{--wandb}).
+
+\section{Eredmények}
+\begin{table}[H]
+\centering\small
+\begin{tabularx}{\linewidth}{l X X}
+\toprule
+Kör & Beállítás & Eredmény a fixidőshöz képest \\
+\midrule
+1 & PCN, 30\,000 lépés, aktuált felfedezéssel & rosszabb: 22\,285 vs.\ 11\,241 jármű$\cdot$s várakozás; a politika az idő 94\%-ában az aktuált akciót választja \\
+2 & PCN és Envelope, 300\,000 lépés, aktuált felfedezés nélkül & rosszabb; a PCN túl sokat vált (71--85 váltás/900\,s), az Envelope soha nem vált \\
+3 & + beszúrási sor a célokban & Envelope 2/3 seeden jobb: legjobb pont $-16\%$ várakozás, $-4\%$ CO$_2$; PCN rosszabb \\
+4 & főút vs.\ mellékút célok & az Envelope csak a két szélsőséget („mindig főút”/„mindig mellékút”) találja meg \\
+5 & + „idő a legutóbbi zöld óta” bemenet, 1M lépés, nagyobb háló & folyamatban \\
+\bottomrule
+\end{tabularx}
+\caption{A kísérleti körök összefoglalója. Minden szám 10--20 független forgalmi seed átlaga, 900\,s-os epizódokon.}
+\end{table}
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=0.8\linewidth]{round3_fronts.png}
+\caption{3. kör: az Envelope pontjai a fixidős vezérlés mellett. A pontok közel egy egyenesen vannak, mert a két cél együtt mozog.}
+\end{figure}
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=0.8\linewidth]{round4_fronts.png}
+\caption{4. kör: főút vs.\ mellékút. Az Envelope a front két végén ül, a fixidős front középső részét nem éri el.}
+\end{figure}
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=\linewidth]{traffic_states.png}
+\caption{Vezérlők 16 forgalmi állapotban. A 3. körös Envelope egyoldalú terhelésnél nagyot nyer (például erős mellékút mellett $-49\%$ és $-72\%$ közötti várakozás), kiegyensúlyozott terhelésnél nagyjából döntetlen, gyenge forgalomban viszont rosszabb. A 4. körös modell mindenhol rosszabb.}
+\label{fig:states}
+\end{figure}
+
+\textbf{Értelmezés.} Az adaptív vezérlés nem általában jobb vagy rosszabb a fixidősnél. Ott nyer, ahol a forgalom eltér attól, amire a fixidős terv be van állítva, és ott veszít, ahol a fixidős terv éppen illeszkedik, vagy alig van forgalom. A 3. körös modell a zöldarányt alig igazítja a terheléshez: minden helyzetben a mellékút kapja a zöld 78--85\%-át. Ezért nyer erős mellékúti terhelésnél, és veszít gyenge forgalomban. Ennek javítása az 5. kör célja.
+
+\section{Nyitott kérdések}
+\begin{itemize}
+\item \textbf{Időben változó forgalom.} Az epizódon belül a kereslet most állandó, ami a fixidős tervnek kedvez. Csúcsidős vagy változó irányarányú profil jobban mutatná az adaptivitás értékét.
+\item \textbf{Felfedezés.} A főút/mellékút céloknál az ágens nem találja meg a ciklikus politikákat. Lehetséges irány a sűrűbb mellékúti cél (minden 60\,s feletti várakozás büntetése), illetve a PCN előtöltése fixidős epizódokkal.
+\item \textbf{Seed-függés.} Az eredmények erősen függenek a tanítási seedtől, ezért a dolgozatban legalább 3--5 seed és a szórás közlése szükséges.
+\end{itemize}
+
+\section{Reprodukálás}
+\begin{verbatim}
+git checkout fix/morl-reward-and-evaluation
+python tools/sanity_check_reward.py --seeds 1 2 3 --sumo-backend libsumo
+python train_morl.py --algorithm envelope --reward-components co2 queue_length \
+  --num-seconds 900 --total-timesteps 300000 --seed 43 \
+  --actuated-exploration-probability 0 --sumo-backend libsumo
+python tools/pareto_front.py runs/<datum>/<futás>_results.json \
+  --sumo-backend libsumo
+python tools/fixed_split_baseline.py --sumo-backend libsumo
+python tools/traffic_states.py \
+  --policy runs/<datum>/<futás>_results.json:0,1 --sumo-backend libsumo
+\end{verbatim}
+
+\end{document}
