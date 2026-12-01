@@ -155,6 +155,20 @@ Kör & Beállítás & Eredmény a fixidőshöz képest \\
 
 \textbf{Értelmezés.} Az adaptív vezérlés nem általában jobb vagy rosszabb a fixidősnél. Ott nyer, ahol a forgalom eltér attól, amire a fixidős terv be van állítva, és ott veszít, ahol a fixidős terv éppen illeszkedik, vagy alig van forgalom. A 3. körös modell a zöldarányt alig igazítja a terheléshez: minden helyzetben a mellékút kapja a zöld 78--85\%-át. Ezért nyer erős mellékúti terhelésnél, és veszít gyenge forgalomban. Ennek javítása az 5. kör célja.
 
+\section{Folyamatban lévő kísérlet külön ágon}
+Az 5. kör tanulsága, hogy a tanulás instabil: azonos beállítás mellett két tanítási seed eredménye kétszeresen eltérhet. A következő módszertani változtatásokat ezért külön ágon próbáljuk ki: \code{exp/smdp-normalized-history} (a \code{fix/morl-reward-and-evaluation} ágból indul). Ha beválnak, ebbe az ágba kerülnek át.
+\begin{enumerate}
+\item \textbf{Szemi-Markov diszkont} (\code{--smdp-discount}). Az akciók hossza változó: maradás 5\,s, váltás 8--12\,s. A döntésenként rögzített $\gamma$ ezért a váltás utáni jövőt másodpercre vetítve kevésbé diszkontálja. Az új cél
+\begin{equation}
+y = r_t + \gamma^{\Delta t_t / \Delta_0}\,(1-d_t)\,Q'(s_{t+1}),
+\end{equation}
+ahol $\Delta t_t$ az akció tényleges hossza, $\Delta_0 = 5$\,s pedig a minimális zöldidő. A megvalósítás nem módosítja a könyvtárat: a visszajátszási tárba $d'_t = 1 - (1-d_t)\,\gamma^{\Delta t_t/\Delta_0 - 1}$ kerül, amivel a könyvtár $r + (1-d')\gamma Q'$ célja pontosan a fenti lesz.
+\item \textbf{Jutalom-normalizálás}. A skálák a fixidős vezérlés egy 5\,s-os lépésre jutó költségéhez igazodnak (kb.\ 285\,000\,mg CO$_2$, illetve 100 jármű$\cdot$s), így egy lépés jutalma nagyjából $-1$. A Q-értékek nagyságrendje ezzel kb.\ $-2000$-ről kb.\ $-100$-ra csökken, ami az 1,0-s gradiensvágás mellett stabilabb tanulást ígér.
+\item \textbf{Megfigyelési előzmény} (\code{--observation-history 4}). A detektor-jellemzők (foglaltság, áthaladó járművek, sebesség) mellett az előző 3 akció ugyanilyen jellemzői is bekerülnek. A detektorok kb.\ 26--31\,m-re vannak a stopvonaltól, ezért hosszabb sornál a foglaltság telítődik; az előzmény a trendet mutatja. Valós vezérlőben is megvalósítható.
+\item \textbf{Hosszabb felfedezés}: $\varepsilon$ 1,0-ról 0,1-re csökken a tanítás első felében (eddig 0,05-re az első harmadban).
+\end{enumerate}
+A kísérlet 5 tanítási seeddel fut (42--46), 300\,000 lépéssel, a 3. körös beállításhoz mérve. A kiértékelés ugyanazokon a független forgalmi seedeken történik.
+
 \section{Nyitott kérdések}
 \begin{itemize}
 \item \textbf{Időben változó forgalom.} Az epizódon belül a kereslet most állandó, ami a fixidős tervnek kedvez. Csúcsidős vagy változó irányarányú profil jobban mutatná az adaptivitás értékét.

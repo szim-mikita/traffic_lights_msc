@@ -154,6 +154,20 @@ Round & Setup & Result versus fixed-time \\
 
 \textbf{Interpretation.} Adaptive control is neither better nor worse than fixed-time in general. It wins where demand differs from what the fixed-time plan was tuned for. It loses where the fixed-time plan fits, or where there is hardly any traffic. The round-3 model barely adapts its green split to demand: in every state the side road gets 78--85\% of the green. That is why it wins under heavy side-road demand and loses in light traffic. Round 5 aims to fix this.
 
+\section{Ongoing experiment on a separate branch}
+Round 5 showed that training is unstable: with identical settings, two training seeds can differ by a factor of two. The following methodological changes are therefore being tried on a separate branch, \code{exp/smdp-normalized-history} (branched from \code{fix/morl-reward-and-evaluation}). If they work, they will be merged back into this branch.
+\begin{enumerate}
+\item \textbf{Semi-Markov discounting} (\code{--smdp-discount}). Actions differ in length: staying lasts 5\,s, switching 8--12\,s. A fixed $\gamma$ per decision therefore discounts the future after a switch less per second. The new target is
+\begin{equation}
+y = r_t + \gamma^{\Delta t_t / \Delta_0}\,(1-d_t)\,Q'(s_{t+1}),
+\end{equation}
+where $\Delta t_t$ is the actual length of the action and $\Delta_0 = 5$\,s the minimum green. The library is not modified: the replay buffer stores $d'_t = 1 - (1-d_t)\,\gamma^{\Delta t_t/\Delta_0 - 1}$, which turns the library's target $r + (1-d')\gamma Q'$ into exactly the one above.
+\item \textbf{Reward normalisation}. The scales match the fixed-time plan's cost per 5\,s step (about 285\,000\,mg CO$_2$ and 100 vehicle$\cdot$s), so one step's reward is about $-1$. Q-values drop from about $-2000$ to about $-100$, which should make learning more stable under gradient clipping at 1.0.
+\item \textbf{Observation history} (\code{--observation-history 4}). Besides the current detector features (occupancy, vehicle count, speed), those of the previous 3 actions are included. The detectors are about 26--31\,m before the stop line, so occupancy saturates for longer queues; the history shows the trend. A real controller can do the same.
+\item \textbf{Longer exploration}: $\varepsilon$ decays from 1.0 to 0.1 over the first half of training (previously to 0.05 over the first third).
+\end{enumerate}
+The experiment runs with 5 training seeds (42--46) and 300\,000 steps, compared against the round-3 setup on the same held-out traffic seeds.
+
 \section{Open questions}
 \begin{itemize}
 \item \textbf{Time-varying traffic.} Demand is currently constant within an episode, which favours fixed-time plans. A peak profile or shifting turning shares would show the value of adaptivity better.
