@@ -42,6 +42,21 @@ python3 compare_morl.py runs/<date>/<run>_results.json --sumo-backend libsumo
 
 The default can also be set with `export SUMO_BACKEND=libsumo`.
 
+### Following training live
+
+Every training episode's returns and SUMO KPIs are appended to
+`runs/live/<model-name>.jsonl`. Watch all runs in a terminal (progress,
+recent waiting time and CO2, a sparkline of waiting time per episode and the
+fixed-time reference):
+
+```bash
+python3 tools/watch_runs.py            # refreshes every 5 s, Ctrl+C to quit
+```
+
+To also send these metrics to Weights & Biases, log in once with
+`wandb login` and add `--wandb` (optionally `--wandb-project`,
+`--wandb-entity`, `--wandb-group`) to `train_morl.py`.
+
 ## Train
 
 Train against the catalogue:

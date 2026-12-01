@@ -3,6 +3,7 @@
 import argparse
 import json
 import sys
+import time
 from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any
@@ -94,6 +95,71 @@ class TrainingProgressWrapper(gym.Wrapper):
             print()
 
 
+class EpisodeLogWrapper(gym.Wrapper):
+    """Record every training episode's return and SUMO KPIs as it finishes.
+
+    Each episode becomes one JSON line (read by ``tools/watch_runs.py`` for a
+    live terminal view) and, when a Weights & Biases run is given, one
+    ``wandb.log`` call. This is independent of MORL-Baselines' own logging,
+    which would also switch on its costly in-training evaluation rollouts.
+    """
+
+    def __init__(
+        self,
+        env: gym.Env,
+        log_path: Path | None,
+        wandb_run=None,
+        total_timesteps: int | None = None,
+    ):
+        super().__init__(env)
+        self.total_timesteps = total_timesteps
+        self.log_path = Path(log_path) if log_path else None
+        if self.log_path:
+            self.log_path.parent.mkdir(parents=True, exist_ok=True)
+            self.log_path.write_text("", encoding="utf-8")
+        self.wandb_run = wandb_run
+        self.components = list(env.unwrapped.reward_components)
+        self.global_step = 0
+        self.episode = 0
+        self._return = np.zeros(len(self.components))
+        self._actions = 0
+        self._start = time.time()
+
+    def reset(self, **kwargs):
+        self._return = np.zeros(len(self.components))
+        self._actions = 0
+        return self.env.reset(**kwargs)
+
+    def step(self, action):
+        observation, reward, terminated, truncated, info = self.env.step(action)
+        self.global_step += 1
+        self._actions += 1
+        self._return += np.asarray(reward, dtype=np.float64)
+        if terminated or truncated:
+            self.episode += 1
+            record = {
+                "episode": self.episode,
+                "global_step": self.global_step,
+                "total_timesteps": self.total_timesteps,
+                "wall_seconds": round(time.time() - self._start, 1),
+                "actions": self._actions,
+                "return": dict(zip(self.components, self._return.tolist())),
+                "kpis": info.get("episode_kpis", {}),
+            }
+            if self.log_path:
+                with self.log_path.open("a", encoding="utf-8") as file:
+                    file.write(json.dumps(record) + "\n")
+            if self.wandb_run is not None:
+                metrics = {
+                    "episode": self.episode,
+                    "episode/actions": self._actions,
+                    **{f"return/{k}": v for k, v in record["return"].items()},
+                    **{f"kpi/{k}": v for k, v in record["kpis"].items()},
+                }
+                self.wandb_run.log(metrics, step=self.global_step)
+        return observation, reward, terminated, truncated, info
+
+
 def run_train(
     env: gym.Env,
     total_timesteps: int,
@@ -125,6 +191,8 @@ def run_train(
     lcn_distance_ref: str = "nondominated",
     lcn_lambda: float | None = None,
     lcn_cd_threshold: float = 0.2,
+    live_log_path: Path | None = None,
+    wandb_run=None,
 ) -> Any:
     """Train a registered MORL algorithm and save its configuration and results."""
     algorithm = algorithm.lower()
@@ -190,7 +258,10 @@ def run_train(
     ):
         raise ValueError("evaluation_weights must be finite, non-negative, and non-zero.")
 
-    progress_env = TrainingProgressWrapper(env, total_timesteps)
+    progress_env = TrainingProgressWrapper(
+        EpisodeLogWrapper(env, live_log_path, wandb_run, total_timesteps),
+        total_timesteps,
+    )
     if isinstance(progress_env.action_space, ExplorationActionSpace):
         progress_env.action_space.set_actuated_probability(
             actuated_exploration_probability
@@ -438,6 +509,20 @@ def _build_parser() -> argparse.ArgumentParser:
     parser.add_argument("--ref-point", type=float, nargs="+", default=None)
     parser.add_argument("--render-mode", choices=["console", "gui"], default="console")
     parser.add_argument(
+        "--live-log-dir",
+        type=Path,
+        default=Path("runs/live"),
+        help="Per-episode JSON lines for tools/watch_runs.py ('' to disable).",
+    )
+    parser.add_argument(
+        "--wandb",
+        action="store_true",
+        help="Log every training episode's returns and SUMO KPIs to W&B.",
+    )
+    parser.add_argument("--wandb-project", default="traffic-lights-morl")
+    parser.add_argument("--wandb-entity", default=None)
+    parser.add_argument("--wandb-group", default=None)
+    parser.add_argument(
         "--sumo-backend",
         choices=SUMO_BACKENDS,
         default=DEFAULT_SUMO_BACKEND,
@@ -510,6 +595,26 @@ def main() -> None:
     env = mo_gymnasium.wrappers.MORecordEpisodeStatistics(
         gym.wrappers.FlattenObservation(base_env)
     )
+    model_name = args.model_name or f"{args.algorithm.upper()}_model"
+    live_log_path = (
+        Path(args.live_log_dir) / f"{model_name}.jsonl"
+        if str(args.live_log_dir)
+        else None
+    )
+    wandb_run = None
+    if args.wandb:
+        import wandb
+
+        wandb_run = wandb.init(
+            project=args.wandb_project,
+            entity=args.wandb_entity,
+            group=args.wandb_group,
+            name=model_name,
+            config={
+                key: (str(value) if isinstance(value, Path) else value)
+                for key, value in vars(args).items()
+            },
+        )
 
     try:
         run_train(
@@ -526,7 +631,7 @@ def main() -> None:
             learning_rate=args.learning_rate,
             gamma=gamma,
             seed=args.seed,
-            model_name=args.model_name or f"{args.algorithm.upper()}_model",
+            model_name=model_name,
             results_dir=args.results_dir,
             algorithm=args.algorithm,
             epsilon_start=args.epsilon_start,
@@ -545,9 +650,13 @@ def main() -> None:
             lcn_distance_ref=args.lcn_distance_ref,
             lcn_lambda=args.lcn_lambda,
             lcn_cd_threshold=args.lcn_cd_threshold,
+            live_log_path=live_log_path,
+            wandb_run=wandb_run,
         )
     finally:
         env.close()
+        if wandb_run is not None:
+            wandb_run.finish()
 
 
 if __name__ == "__main__":

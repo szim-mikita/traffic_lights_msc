@@ -109,6 +109,31 @@ class TrainMORLTests(unittest.TestCase):
         self.assertEqual(ref_point, [-90000.0, 0.0])
         self.assertEqual(train_morl.DEFAULT_GAMMA["envelope"], 0.99)
 
+    def test_episode_log_writes_one_json_line_per_episode(self):
+        class TwoStepEnv(StubMORLEnv):
+            def reset(self, seed=None, options=None):
+                self.t = 0
+                return np.zeros(1, dtype=np.float32), {}
+
+            def step(self, action):
+                self.t += 1
+                done = self.t == 2
+                info = {"episode_kpis": {"total_waiting_vehicle_seconds": 5.0}} if done else {}
+                return np.zeros(1, dtype=np.float32), np.asarray([-1.0, -2.0]), False, done, info
+
+        with tempfile.TemporaryDirectory() as directory:
+            path = Path(directory) / "live" / "run.jsonl"
+            env = train_morl.EpisodeLogWrapper(TwoStepEnv(), path, total_timesteps=4)
+            for _ in range(2):
+                env.reset()
+                env.step(0)
+                env.step(0)
+            records = [json.loads(line) for line in path.read_text().splitlines()]
+        self.assertEqual([r["episode"] for r in records], [1, 2])
+        self.assertEqual(records[1]["global_step"], 4)
+        self.assertEqual(records[0]["return"], {"co2": -2.0, "queue_length": -4.0})
+        self.assertEqual(records[0]["kpis"]["total_waiting_vehicle_seconds"], 5.0)
+
     def test_epsilon_schedule_decays_linearly_and_clamps_at_end(self):
         self.assertEqual(_epsilon_at_step(0, 0.2, 0.02, 10), 0.2)
         self.assertAlmostEqual(_epsilon_at_step(5, 0.2, 0.02, 10), 0.11)
