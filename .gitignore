@@ -35,4 +35,7 @@ sumo_files/*
 sumo_files/AI_agens_konyvtar/*
 !sumo_files/AI_agens_konyvtar/mega_catalogue_final.net.xml
 !sumo_files/AI_agens_konyvtar/traffic_lights.json
-!sumo_files/AI_agens_konyvtar/mega_catalogue_final.detectors.add.xml.venv
+!sumo_files/AI_agens_konyvtar/mega_catalogue_final.detectors.add.xml
+
+# Symlink to a shared virtual environment
+.venv
