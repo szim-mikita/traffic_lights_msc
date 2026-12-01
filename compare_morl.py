@@ -90,6 +90,7 @@ def build_env(
         ),
         # Results written before the since-green input existed lack this key.
         observe_since_green=bool(environment.get("observe_since_green", False)),
+        observation_history=int(environment.get("observation_history", 1) or 1),
     )
     return mo_gymnasium.wrappers.MORecordEpisodeStatistics(
         gym.wrappers.FlattenObservation(base_env)

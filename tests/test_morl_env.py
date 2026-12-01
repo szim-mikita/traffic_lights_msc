@@ -622,6 +622,23 @@ class TrafficMORLEnvTests(unittest.TestCase):
         finally:
             env.close()
 
+    def test_observation_history_stacks_previous_detector_features(self):
+        env = self._make_env(reward_components=("co2", "queue_length"), observation_history=3)
+        try:
+            self.assertEqual(env.observation_space["history"].shape, (2 * 3 * 8,))
+            env._history.clear()
+            first = env._observation()
+            self.assertEqual(first["history"].shape, (48,))
+            self.assertFalse(first["history"].any())
+            env.agent.steps_measured = 1
+            env.agent.detector_flow[:] = 2.0
+            env._observation()
+            third = env._observation()
+            # oldest first: [zeros from the first call, flow 2.0 from the second]
+            self.assertEqual(float(third["history"][24 + 8]), 2.0)
+        finally:
+            env.close()
+
     def test_sumo_backend_is_selectable_and_defaults_to_traci(self):
         import traci as traci_module
 

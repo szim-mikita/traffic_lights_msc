@@ -102,6 +102,41 @@ class ExploratoryPCN(_SkipTrainingEvaluationMixin, PCN):
         return super()._act(obs, desired_return, desired_horizon, eval_mode)
 
 
+class ElapsedTimeRecorder(gym.Wrapper):
+    """Remember how many simulated seconds the last action took."""
+
+    last_elapsed_seconds = None
+
+    def step(self, action):
+        result = self.env.step(action)
+        self.last_elapsed_seconds = result[4].get("elapsed_seconds")
+        return result
+
+
+class SMDPEnvelope(Envelope):
+    """Envelope with semi-Markov discounting: gamma ** (elapsed / base_seconds).
+
+    Actions last 5 s (stay) or 8-12 s (switch), so a fixed per-decision gamma
+    discounts the future after a switch less per second than after a stay.
+    The library's target is r + (1 - done) * gamma * Q'; storing
+    done' = 1 - (1 - done) * gamma ** (elapsed / base - 1) in the replay
+    buffer turns it into r + (1 - done) * gamma ** (elapsed / base) * Q'.
+    """
+
+    def __init__(self, *args, base_seconds: float = 5.0, **kwargs):
+        super().__init__(*args, **kwargs)
+        self.base_seconds = float(base_seconds)
+        add = self.replay_buffer.add
+
+        def add_with_duration(obs, action, reward, next_obs, done, *rest, **kw):
+            elapsed = getattr(self.env, "last_elapsed_seconds", None) or self.base_seconds
+            extra = self.gamma ** (elapsed / self.base_seconds - 1.0)
+            effective_done = 1.0 - (1.0 - float(done)) * extra
+            return add(obs, action, reward, next_obs, effective_done, *rest, **kw)
+
+        self.replay_buffer.add = add_with_duration
+
+
 class QuietLCN(_SkipTrainingEvaluationMixin, LCN):
     """LCN without in-training evaluation rollouts and intermediate checkpoints."""
 
@@ -415,8 +450,12 @@ class EnvelopeAdapter(MORLAdapter):
     checkpoint_suffix = ".tar"
 
     def create_agent(self, env: gym.Env, config: dict[str, Any]) -> Envelope:
-        return Envelope(
-            env=env,
+        smdp = config.get("smdp_discount", False)
+        cls = SMDPEnvelope if smdp else Envelope
+        extra = {"base_seconds": config.get("smdp_base_seconds", 5.0)} if smdp else {}
+        return cls(
+            env=ElapsedTimeRecorder(env) if smdp else env,
+            **extra,
             learning_rate=config["learning_rate"],
             initial_epsilon=config["epsilon_start"],
             final_epsilon=config["epsilon_end"],
@@ -541,7 +580,10 @@ class EnvelopeAdapter(MORLAdapter):
             "num_eval_weights_for_eval",
             "evaluation_weights",
         )
-        return {key: config[key] for key in keys}
+        metadata = {key: config[key] for key in keys}
+        metadata["smdp_discount"] = bool(config.get("smdp_discount", False))
+        metadata["smdp_base_seconds"] = config.get("smdp_base_seconds", 5.0)
+        return metadata
 
 
 ADAPTERS: dict[str, MORLAdapter] = {

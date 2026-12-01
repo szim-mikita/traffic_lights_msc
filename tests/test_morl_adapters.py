@@ -122,3 +122,29 @@ class MORLAdapterTests(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+
+class SMDPDiscountTests(unittest.TestCase):
+    def test_stored_done_turns_gamma_into_gamma_to_the_elapsed_time(self):
+        import morl_adapters
+        from gymnasium import spaces
+
+        class Stub(gym.Env):
+            observation_space = spaces.Box(0, 1, shape=(2,), dtype=np.float32)
+            action_space = spaces.Discrete(2)
+            reward_space = spaces.Box(-np.inf, np.inf, shape=(2,), dtype=np.float32)
+
+        recorder = morl_adapters.ElapsedTimeRecorder(Stub())
+        agent = morl_adapters.SMDPEnvelope(env=recorder, gamma=0.99, log=False, per=False)
+        recorder.last_elapsed_seconds = 12
+        obs = np.zeros(2, dtype=np.float32)
+        agent.replay_buffer.add(obs, 0, np.zeros(2), obs, False)
+        recorder.last_elapsed_seconds = 5
+        agent.replay_buffer.add(obs, 0, np.zeros(2), obs, False)
+        recorder.last_elapsed_seconds = 5
+        agent.replay_buffer.add(obs, 0, np.zeros(2), obs, True)
+        dones = agent.replay_buffer.dones[:3, 0]
+        self.assertAlmostEqual((1 - dones[0]) * 0.99, 0.99 ** (12 / 5), places=5)
+        self.assertAlmostEqual(dones[1], 0.0, places=6)
+        self.assertAlmostEqual(dones[2], 1.0, places=6)

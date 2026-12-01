@@ -191,6 +191,7 @@ def run_train(
     lcn_distance_ref: str = "nondominated",
     lcn_lambda: float | None = None,
     lcn_cd_threshold: float = 0.2,
+    smdp_discount: bool = False,
     live_log_path: Path | None = None,
     wandb_run=None,
 ) -> Any:
@@ -296,6 +297,8 @@ def run_train(
         "lcn_distance_ref": lcn_distance_ref,
         "lcn_lambda": lcn_lambda,
         "lcn_cd_threshold": lcn_cd_threshold,
+        "smdp_discount": smdp_discount,
+        "smdp_base_seconds": float(getattr(env.unwrapped, "min_green_time", 5)),
     }
     agent = adapter.create_agent(progress_env, config)
     try:
@@ -359,6 +362,7 @@ def run_train(
                 env.unwrapped, "count_insertion_backlog", None
             ),
             "observe_since_green": getattr(env.unwrapped, "observe_since_green", None),
+            "observation_history": getattr(env.unwrapped, "observation_history", 1),
             "route_file": (
                 str(env.unwrapped.route_file)
                 if getattr(env.unwrapped, "route_file", None) is not None
@@ -532,6 +536,17 @@ def _build_parser() -> argparse.ArgumentParser:
         action="store_true",
         help="Log every training episode's returns and SUMO KPIs to W&B.",
     )
+    parser.add_argument(
+        "--smdp-discount",
+        action="store_true",
+        help="Envelope: discount by elapsed time, gamma ** (seconds / min green).",
+    )
+    parser.add_argument(
+        "--observation-history",
+        type=int,
+        default=1,
+        help="Also feed the detector features of the previous k-1 actions.",
+    )
     parser.add_argument("--wandb-project", default="traffic-lights-morl")
     parser.add_argument("--wandb-entity", default=None)
     parser.add_argument("--wandb-group", default=None)
@@ -605,6 +620,7 @@ def main() -> None:
         scenario_seeds=scenario_seeds,
         sumo_backend=args.sumo_backend,
         count_insertion_backlog=args.count_insertion_backlog,
+        observation_history=args.observation_history,
     )
     env = mo_gymnasium.wrappers.MORecordEpisodeStatistics(
         gym.wrappers.FlattenObservation(base_env)
@@ -664,6 +680,7 @@ def main() -> None:
             lcn_distance_ref=args.lcn_distance_ref,
             lcn_lambda=args.lcn_lambda,
             lcn_cd_threshold=args.lcn_cd_threshold,
+            smdp_discount=args.smdp_discount,
             live_log_path=live_log_path,
             wandb_run=wandb_run,
         )

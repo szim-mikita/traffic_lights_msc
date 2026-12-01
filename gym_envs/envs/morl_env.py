@@ -8,7 +8,7 @@ import random
 import tempfile
 import warnings
 import xml.etree.ElementTree as ET
-from collections import OrderedDict
+from collections import OrderedDict, deque
 from pathlib import Path
 from typing import Sequence
 
@@ -429,6 +429,7 @@ class TrafficMORLEnv(gym.Env):
         sumo_backend: str | None = None,
         count_insertion_backlog: bool = True,
         observe_since_green: bool = True,
+        observation_history: int = 1,
     ):
         super().__init__()
         self.sumo_backend = sumo_backend or DEFAULT_SUMO_BACKEND
@@ -624,6 +625,12 @@ class TrafficMORLEnv(gym.Env):
         # time since each detector's lane last had green (models trained before
         # that input existed need observe_since_green=False).
         self.observe_since_green = bool(observe_since_green)
+        # observation_history = k > 1 adds the detector features of the
+        # previous k-1 actions, so the policy can see trends (a real
+        # controller can keep this history).
+        if int(observation_history) < 1:
+            raise ValueError("observation_history must be at least 1.")
+        self.observation_history = int(observation_history)
         self.observation_space = self.agent.observation_space if not self.observe_since_green else spaces.Dict(
             OrderedDict(
                 [
@@ -640,6 +647,26 @@ class TrafficMORLEnv(gym.Env):
                 ]
             )
         )
+        if self.observation_history > 1:
+            detector_count = max(1, len(self.agent.detectors))
+            self._history_size = 3 * detector_count
+            self.observation_space = spaces.Dict(
+                OrderedDict(
+                    [
+                        *self.observation_space.spaces.items(),
+                        (
+                            "history",
+                            spaces.Box(
+                                low=0.0,
+                                high=np.inf,
+                                shape=((self.observation_history - 1) * self._history_size,),
+                                dtype=np.float32,
+                            ),
+                        ),
+                    ]
+                )
+            )
+        self._history = deque(maxlen=max(1, self.observation_history - 1))
         self.reward_space = spaces.Box(
             low=-np.inf,
             high=np.inf,
@@ -905,6 +932,7 @@ class TrafficMORLEnv(gym.Env):
             agent.reset_episode_measurements()
         self.episode_kpis = {name: 0.0 for name in EPISODE_KPI_NAMES}
         self._backlog_now = 0
+        self._history.clear()
         self._junction_now = {name: 0.0 for name in JUNCTION_OBJECTIVES}
         self._pending_since: dict[str, int] = {}
         self._insertion_wait: dict[str, int] = {}
@@ -1090,11 +1118,19 @@ class TrafficMORLEnv(gym.Env):
 
     def _observation(self) -> dict[str, np.ndarray]:
         observation = self.agent.get_observation()
-        if not self.observe_since_green:
-            return observation
-        observation["since_green"] = np.minimum(
-            self._since_green / 120.0, 1.0
-        ).astype(np.float32)
+        if self.observe_since_green:
+            observation["since_green"] = np.minimum(
+                self._since_green / 120.0, 1.0
+            ).astype(np.float32)
+        if self.observation_history > 1:
+            current = np.concatenate(
+                [observation["occupancy"], observation["flow"], observation["speed"]]
+            ).astype(np.float32)
+            while len(self._history) < self._history.maxlen:
+                self._history.append(np.zeros(self._history_size, dtype=np.float32))
+            # Oldest first; the current action's features are the main keys.
+            observation["history"] = np.concatenate(list(self._history))
+            self._history.append(current)
         return observation
 
     def _finalise_reward(
