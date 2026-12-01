@@ -1,0 +1,340 @@
+{
+  "source_results": "runs/2026-12-01/ENVELOPE_r6_smdp_norm_hist_seed42_results.json",
+  "seeds": [
+    100,
+    101,
+    102,
+    103,
+    104,
+    105,
+    106,
+    107,
+    108,
+    109
+  ],
+  "x_kpi": "total_waiting_vehicle_seconds",
+  "y_kpi": "total_co2_incl_backlog_g",
+  "points": [
+    {
+      "label": "w=[1.0, 0.0]",
+      "kpis": {
+        "simulated_seconds": 900.0,
+        "total_waiting_vehicle_seconds": 34268.8,
+        "mean_queue_vehicles": 38.07644444444445,
+        "total_co2_g": 46765.26678077878,
+        "arrived_vehicles": 601.0,
+        "departed_vehicles": 644.6,
+        "teleports": 0.0,
+        "collisions": 0.0,
+        "vehicles_remaining": 97.2,
+        "backlog_vehicle_seconds": 18771.7,
+        "total_co2_incl_backlog_g": 75317.02248077879,
+        "main_waiting_vehicle_seconds": 8003.7,
+        "side_waiting_vehicle_seconds": 26265.1,
+        "side_max_wait_s": 385.0,
+        "mean_speed_mps": 2.446736017921878,
+        "throughput_veh_per_h": 2404.0
+      },
+      "returns": [
+        -264.270253781043,
+        -342.6880000393838
+      ],
+      "non_dominated": false,
+      "dominated_by_fixed_time": true
+    },
+    {
+      "label": "w=[0.9, 0.1]",
+      "kpis": {
+        "simulated_seconds": 900.0,
+        "total_waiting_vehicle_seconds": 31503.5,
+        "mean_queue_vehicles": 35.00388888888888,
+        "total_co2_g": 47413.0983150804,
+        "arrived_vehicles": 608.2,
+        "departed_vehicles": 649.3,
+        "teleports": 0.0,
+        "collisions": 0.0,
+        "vehicles_remaining": 90.0,
+        "backlog_vehicle_seconds": 15864.7,
+        "total_co2_incl_backlog_g": 71543.30701508037,
+        "main_waiting_vehicle_seconds": 8360.8,
+        "side_waiting_vehicle_seconds": 23142.7,
+        "side_max_wait_s": 348.1,
+        "mean_speed_mps": 2.416355896549617,
+        "throughput_veh_per_h": 2432.8
+      },
+      "returns": [
+        -251.02914767321198,
+        -315.0350003140047
+      ],
+      "non_dominated": false,
+      "dominated_by_fixed_time": true
+    },
+    {
+      "label": "w=[0.8, 0.2]",
+      "kpis": {
+        "simulated_seconds": 900.0,
+        "total_waiting_vehicle_seconds": 30035.9,
+        "mean_queue_vehicles": 33.373222222222225,
+        "total_co2_g": 47026.2232154231,
+        "arrived_vehicles": 616.0,
+        "departed_vehicles": 655.1,
+        "teleports": 0.0,
+        "collisions": 0.0,
+        "vehicles_remaining": 82.2,
+        "backlog_vehicle_seconds": 14999.0,
+        "total_co2_incl_backlog_g": 69839.70221542311,
+        "main_waiting_vehicle_seconds": 8171.6,
+        "side_waiting_vehicle_seconds": 21864.3,
+        "side_max_wait_s": 335.8,
+        "mean_speed_mps": 2.455886207975512,
+        "throughput_veh_per_h": 2464.0
+      },
+      "returns": [
+        -245.05158708002418,
+        -300.3589998746291
+      ],
+      "non_dominated": false,
+      "dominated_by_fixed_time": true
+    },
+    {
+      "label": "w=[0.7, 0.3]",
+      "kpis": {
+        "simulated_seconds": 900.0,
+        "total_waiting_vehicle_seconds": 29063.5,
+        "mean_queue_vehicles": 32.29277777777778,
+        "total_co2_g": 45397.615544886896,
+        "arrived_vehicles": 624.0,
+        "departed_vehicles": 658.1,
+        "teleports": 0.0,
+        "collisions": 0.2,
+        "vehicles_remaining": 74.2,
+        "backlog_vehicle_seconds": 14919.9,
+        "total_co2_incl_backlog_g": 68090.7834448869,
+        "main_waiting_vehicle_seconds": 8402.6,
+        "side_waiting_vehicle_seconds": 20660.9,
+        "side_max_wait_s": 301.3,
+        "mean_speed_mps": 2.5838734623191804,
+        "throughput_veh_per_h": 2496.0
+      },
+      "returns": [
+        -238.91502964999526,
+        -290.6350006213412
+      ],
+      "non_dominated": false,
+      "dominated_by_fixed_time": true
+    },
+    {
+      "label": "w=[0.6, 0.4]",
+      "kpis": {
+        "simulated_seconds": 900.0,
+        "total_waiting_vehicle_seconds": 27128.6,
+        "mean_queue_vehicles": 30.142888888888894,
+        "total_co2_g": 46172.60395336816,
+        "arrived_vehicles": 628.6,
+        "departed_vehicles": 664.3,
+        "teleports": 0.0,
+        "collisions": 0.4,
+        "vehicles_remaining": 69.6,
+        "backlog_vehicle_seconds": 12960.5,
+        "total_co2_incl_backlog_g": 65885.52445336815,
+        "main_waiting_vehicle_seconds": 8799.2,
+        "side_waiting_vehicle_seconds": 18329.4,
+        "side_max_wait_s": 263.8,
+        "mean_speed_mps": 2.581584255232359,
+        "throughput_veh_per_h": 2514.4
+      },
+      "returns": [
+        -231.1772787442431,
+        -271.28600030187516
+      ],
+      "non_dominated": false,
+      "dominated_by_fixed_time": true
+    },
+    {
+      "label": "w=[0.5, 0.5]",
+      "kpis": {
+        "simulated_seconds": 900.0,
+        "total_waiting_vehicle_seconds": 26525.8,
+        "mean_queue_vehicles": 29.473111111111116,
+        "total_co2_g": 45926.87356741335,
+        "arrived_vehicles": 625.6,
+        "departed_vehicles": 666.6,
+        "teleports": 0.0,
+        "collisions": 0.4,
+        "vehicles_remaining": 72.6,
+        "backlog_vehicle_seconds": 12394.5,
+        "total_co2_incl_backlog_g": 64778.908067413315,
+        "main_waiting_vehicle_seconds": 8895.7,
+        "side_waiting_vehicle_seconds": 17630.1,
+        "side_max_wait_s": 274.3,
+        "mean_speed_mps": 2.571302897432524,
+        "throughput_veh_per_h": 2502.4
+      },
+      "returns": [
+        -227.29441438224165,
+        -265.25800051707773
+      ],
+      "non_dominated": false,
+      "dominated_by_fixed_time": true
+    },
+    {
+      "label": "w=[0.4, 0.6]",
+      "kpis": {
+        "simulated_seconds": 900.0,
+        "total_waiting_vehicle_seconds": 26120.0,
+        "mean_queue_vehicles": 29.022222222222222,
+        "total_co2_g": 45272.93617643693,
+        "arrived_vehicles": 624.9,
+        "departed_vehicles": 667.3,
+        "teleports": 0.0,
+        "collisions": 0.2,
+        "vehicles_remaining": 73.3,
+        "backlog_vehicle_seconds": 12407.3,
+        "total_co2_incl_backlog_g": 64144.439476436935,
+        "main_waiting_vehicle_seconds": 8385.4,
+        "side_waiting_vehicle_seconds": 17734.6,
+        "side_max_wait_s": 259.7,
+        "mean_speed_mps": 2.612468815580148,
+        "throughput_veh_per_h": 2499.6
+      },
+      "returns": [
+        -225.068209057115,
+        -261.20000042337927
+      ],
+      "non_dominated": false,
+      "dominated_by_fixed_time": true
+    },
+    {
+      "label": "w=[0.3, 0.7]",
+      "kpis": {
+        "simulated_seconds": 900.0,
+        "total_waiting_vehicle_seconds": 24685.2,
+        "mean_queue_vehicles": 27.428000000000004,
+        "total_co2_g": 45856.10106758428,
+        "arrived_vehicles": 630.4,
+        "departed_vehicles": 670.4,
+        "teleports": 0.0,
+        "collisions": 0.2,
+        "vehicles_remaining": 67.8,
+        "backlog_vehicle_seconds": 10765.6,
+        "total_co2_incl_backlog_g": 62230.57866758428,
+        "main_waiting_vehicle_seconds": 8236.7,
+        "side_waiting_vehicle_seconds": 16448.5,
+        "side_max_wait_s": 237.7,
+        "mean_speed_mps": 2.6070232246104412,
+        "throughput_veh_per_h": 2521.6
+      },
+      "returns": [
+        -218.35290750321002,
+        -246.85199993345887
+      ],
+      "non_dominated": false,
+      "dominated_by_fixed_time": true
+    },
+    {
+      "label": "w=[0.2, 0.8]",
+      "kpis": {
+        "simulated_seconds": 900.0,
+        "total_waiting_vehicle_seconds": 24295.2,
+        "mean_queue_vehicles": 26.994666666666667,
+        "total_co2_g": 45671.03080005824,
+        "arrived_vehicles": 629.7,
+        "departed_vehicles": 670.9,
+        "teleports": 0.0,
+        "collisions": 0.2,
+        "vehicles_remaining": 68.5,
+        "backlog_vehicle_seconds": 10578.0,
+        "total_co2_incl_backlog_g": 61760.16880005823,
+        "main_waiting_vehicle_seconds": 8562.3,
+        "side_waiting_vehicle_seconds": 15732.9,
+        "side_max_wait_s": 231.5,
+        "mean_speed_mps": 2.6314519305737867,
+        "throughput_veh_per_h": 2518.8
+      },
+      "returns": [
+        -216.70234670247882,
+        -242.95200009141118
+      ],
+      "non_dominated": false,
+      "dominated_by_fixed_time": true
+    },
+    {
+      "label": "w=[0.1, 0.9]",
+      "kpis": {
+        "simulated_seconds": 900.0,
+        "total_waiting_vehicle_seconds": 23372.1,
+        "mean_queue_vehicles": 25.969,
+        "total_co2_g": 45966.95210720622,
+        "arrived_vehicles": 631.9,
+        "departed_vehicles": 672.7,
+        "teleports": 0.0,
+        "collisions": 0.4,
+        "vehicles_remaining": 66.3,
+        "backlog_vehicle_seconds": 9639.5,
+        "total_co2_incl_backlog_g": 60628.63160720625,
+        "main_waiting_vehicle_seconds": 8312.4,
+        "side_waiting_vehicle_seconds": 15059.7,
+        "side_max_wait_s": 227.4,
+        "mean_speed_mps": 2.583745003398348,
+        "throughput_veh_per_h": 2527.6
+      },
+      "returns": [
+        -212.7320405965671,
+        -233.72100080233068
+      ],
+      "non_dominated": true,
+      "dominated_by_fixed_time": true
+    },
+    {
+      "label": "w=[0.0, 1.0]",
+      "kpis": {
+        "simulated_seconds": 900.0,
+        "total_waiting_vehicle_seconds": 23577.0,
+        "mean_queue_vehicles": 26.196666666666665,
+        "total_co2_g": 46423.29444129035,
+        "arrived_vehicles": 629.1,
+        "departed_vehicles": 674.5,
+        "teleports": 0.0,
+        "collisions": 0.4,
+        "vehicles_remaining": 69.1,
+        "backlog_vehicle_seconds": 9605.0,
+        "total_co2_incl_backlog_g": 61032.499441290354,
+        "main_waiting_vehicle_seconds": 8743.4,
+        "side_waiting_vehicle_seconds": 14833.6,
+        "side_max_wait_s": 218.5,
+        "mean_speed_mps": 2.558130846267919,
+        "throughput_veh_per_h": 2516.4
+      },
+      "returns": [
+        -214.149120955728,
+        -235.77000004630537
+      ],
+      "non_dominated": false,
+      "dominated_by_fixed_time": true
+    }
+  ],
+  "fixed_time": {
+    "kpis": {
+      "simulated_seconds": 900.0,
+      "total_waiting_vehicle_seconds": 18408.0,
+      "mean_queue_vehicles": 20.453333333333333,
+      "total_co2_g": 41262.87736503999,
+      "arrived_vehicles": 655.7,
+      "departed_vehicles": 681.1,
+      "teleports": 0.0,
+      "collisions": 0.2,
+      "vehicles_remaining": 42.5,
+      "backlog_vehicle_seconds": 6634.8,
+      "total_co2_incl_backlog_g": 51354.40816503996,
+      "main_waiting_vehicle_seconds": 7005.2,
+      "side_waiting_vehicle_seconds": 11402.8,
+      "side_max_wait_s": 154.6,
+      "mean_speed_mps": 3.0474421664811917,
+      "throughput_veh_per_h": 2622.8
+    },
+    "returns": [
+      -180.19090601745992,
+      -184.08000011779367
+    ]
+  }
+}
