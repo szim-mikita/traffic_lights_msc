@@ -542,6 +542,12 @@ def _build_parser() -> argparse.ArgumentParser:
         help="Envelope: discount by elapsed time, gamma ** (seconds / min green).",
     )
     parser.add_argument(
+        "--observe-since-green",
+        action=argparse.BooleanOptionalAction,
+        default=True,
+        help="Feed the time since each detector lane last had green.",
+    )
+    parser.add_argument(
         "--observation-history",
         type=int,
         default=1,
@@ -621,6 +627,7 @@ def main() -> None:
         sumo_backend=args.sumo_backend,
         count_insertion_backlog=args.count_insertion_backlog,
         observation_history=args.observation_history,
+        observe_since_green=args.observe_since_green,
     )
     env = mo_gymnasium.wrappers.MORecordEpisodeStatistics(
         gym.wrappers.FlattenObservation(base_env)
