@@ -15,7 +15,7 @@ import numpy as np
 import pandas as pd
 from matplotlib.patches import Patch
 
-from common import DATA, FIXED, SERIES, TAB, TEXT2, plt, save
+from common import DATA, FIXED, SERIES, TAB, TEXT2, plain_log, plt, save
 
 D = DATA / "day24h"
 # Baseline: fixed-time plan restricted to the catalogue phases, i.e. the same phases and
@@ -94,17 +94,15 @@ ax.set_title("B. Vehicles waiting at the junction (halted + not yet inserted)", 
 ax.legend(loc="upper left", fontsize=7.5)
 
 ax = axes[2]
-base = binned(runs["catalogue"], "waiting", 60, "sum")
 for stem, df in runs.items():
     lab, col, ls = POLICIES[stem]
-    if stem == "catalogue":
-        continue
-    w = binned(df, "waiting", 60, "sum")
-    ax.plot(w.index, 100 * (w / base - 1), color=col, ls=ls, marker="o", ms=3.5, lw=1.4, label=lab)
-ax.axhline(0, color=FIXED, lw=0.8)
-ax.set_ylabel("Waiting vs fixed-time (%)")
-ax.set_title("C. Hourly total waiting time of Envelope relative to fixed-time (below 0 = better)", loc="left")
-ax.legend(loc="upper right", fontsize=7.5)
+    w = binned(df, "waiting", 60, "sum") / 3600
+    ax.plot(w.index, w.values, color=col, ls=ls, marker="o", ms=3.5, lw=1.4, label=lab)
+ax.set_yscale("log")
+plain_log(ax, "y")
+ax.set_ylabel("Waiting (veh·h per hour)")
+ax.set_title("C. Hourly total waiting time, log scale (lower = better)", loc="left")
+ax.legend(loc="upper left", fontsize=7.5)
 
 ax = axes[3]
 for stem, df in runs.items():

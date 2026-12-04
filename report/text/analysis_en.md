@@ -213,7 +213,7 @@ In all three runs queues exceed the approach capacity during both rush hours (la
 | fig12_signal_timeline | Signal-state timelines of fixed-time, Envelope and PCN. |
 | fig13_signal_group_diagram | Signal-group (phase-change) diagram over time: for every movement of R3C2_C, when it is green, yellow, red-amber or red, for fixed-time, Envelope R3 seed 43 and PCN R3 seed 43 (first 300 s; `_full` = 900 s). Fixed-time and Envelope both make 6 phase changes in 300 s, but Envelope gives the side road longer greens and adapts the lengths; PCN makes 19 and often switches after a few seconds. |
 | fig14_junction_topology | Top view of the simulated junction R3C2_C drawn from the SUMO network: every signal group is named <approach>-<movement> (W/E = main road, 3 lanes; N/S = side road, 1 lane; T/R/L = through/right/left) with its SUMO link index, movements are coloured by the fixed-time phase that serves them (A = main-road green, B = side-road green; the N/S left turns are permissive), and the induction-loop detectors are marked. |
-| fig15_day24h_overview | 24-hour test: demand profile, queue, hourly waiting vs fixed-time, CO2 rate, hourly reward and phase changes for catalogue-phase fixed-time and Envelope R3 seed 43 (w = [0, 1]). |
+| fig15_day24h_overview | 24-hour test: demand profile, queue, hourly waiting of both controllers (log scale), CO2 rate, hourly reward and phase changes for catalogue-phase fixed-time and Envelope R3 seed 43 (w = [0, 1]). |
 | fig15b_day24h_signals | 24-hour test: signal states and queues in three 10-minute windows (night, morning peak, evening peak). |
 | fig15c_day24h_cumulative | 24-hour test: cumulative waiting and CO2 over the day. |
 | table7_day24h | 24-hour test: hourly waiting and CO2 of the three controllers. |
