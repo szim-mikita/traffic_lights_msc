@@ -47,6 +47,7 @@ reward normalisation + observation history. "2x64" = two hidden layers of 64 neu
 | fig10_weight_sensitivity | KPIs vs preference weight | yes |
 | fig11_demand_imbalance | Gain vs demand imbalance and load | yes |
 | fig12_signal_timeline | Signal-state timelines (fixed-time, Envelope, PCN) | yes |
+| fig13_signal_group_diagram (+ _full) | Signal-group diagram: green/yellow/red of every movement over time, first 300 s (full: 900 s) | yes |
 
 ## Data provenance
 

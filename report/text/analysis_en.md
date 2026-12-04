@@ -198,4 +198,5 @@ Fig. 8 summarises the outcome per trained model for all rounds R1–R6. Only R3 
 | fig10_weight_sensitivity | KPIs vs preference weight for single models. |
 | fig11_demand_imbalance | Gain vs side-road demand share and vs load. |
 | fig12_signal_timeline | Signal-state timelines of fixed-time, Envelope and PCN. |
+| fig13_signal_group_diagram | Signal-group (phase-change) diagram over time: for every movement of R3C2_C, when it is green, yellow, red-amber or red, for fixed-time, Envelope R3 seed 43 and PCN R3 seed 43 (first 300 s; `_full` = 900 s). Fixed-time and Envelope both make 6 phase changes in 300 s, but Envelope gives the side road longer greens and adapts the lengths; PCN makes 19 and often switches after a few seconds. |
 | table1–table6 | Rounds overview, best models, demand grid, fixed-time front, paired statistics, hyper-parameters (CSV / Markdown / LaTeX). |
