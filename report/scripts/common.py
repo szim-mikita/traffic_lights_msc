@@ -86,17 +86,35 @@ def training_curves() -> pd.DataFrame:
         return pd.read_csv(handle)
 
 
+# Short, consistent names of the experimental rounds (used in every figure legend).
+ROUNDS = {
+    "R1": "R1 pilot: 30k steps, actuated exploration",
+    "R2": "R2 long: 300k steps, no actuated exploration",
+    "R2b": "R2b Envelope hyper-parameter sweep (100k)",
+    "R3": "R3 insertion backlog counted (300k, 2x64)",
+    "R4": "R4 main- vs side-road objectives (300k)",
+    "R5A": "R5A + since-green input (300k, 2x64)",
+    "R5B": "R5B 1M steps, 2x64 hidden units",
+    "R5C": "R5C 1M steps, 2x256 hidden units",
+    "R6": "R6 SMDP discount + normalisation + history",
+}
+
+_PREFIXES = [
+    ("r6_smdp_norm_hist_", "R6"), ("r5_C1M_h256_", "R5C"), ("r5_B1M_h64_", "R5B"), ("r5_A300k_h64_", "R5A"),
+    ("r4_2obj_", "R4 2-obj"), ("r4_3obj_", "R4 3-obj"), ("r3_", "R3"), ("long_noact_", "R2"), ("pilot_fixed", "R1"),
+]
+
+
 def pretty(model: str) -> str:
-    """Short human-readable label for a run name."""
-    m = model.replace("ENVELOPE_", "Envelope ").replace("PCN_", "PCN ")
-    replacements = {
-        "r3_": "R3 ", "r4_2obj_": "R4 2-obj ", "r4_3obj_": "R4 3-obj ",
-        "r5_A300k_h64_": "R5 300k/64 ", "r5_B1M_h64_": "R5 1M/64 ", "r5_C1M_h256_": "R5 1M/256 ",
-        "r6_smdp_norm_hist_": "R6 SMDP+norm+hist ", "seed": "seed ",
-    }
-    for old, new in replacements.items():
-        m = m.replace(old, new)
-    return m
+    """Short label such as 'Envelope R5C seed 43' for a run name."""
+    algo = "PCN" if model.startswith("PCN") else "Envelope"
+    if model.startswith("ENV_"):
+        return f"Envelope R2b {model[4:].split('_', 1)[0]}"
+    for key, tag in _PREFIXES:
+        if key in model:
+            seed = model.rsplit("seed", 1)[1] if "seed" in model else ""
+            return f"{algo} {tag}" + (f" seed {seed}" if seed else "")
+    return model
 
 
 def plain_log(ax, axis: str = "x", subs=(1, 2, 3, 5)) -> None:

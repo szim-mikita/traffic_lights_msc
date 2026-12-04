@@ -51,7 +51,9 @@ Results of rounds 1–2 were obtained before fix 3. Their KPIs are therefore not
 
 ## 3. Results
 
-### 3.1 Overview of the rounds (Table 1)
+### 3.1 Overview of the rounds (Table 1, Fig. 8)
+
+The experiments were run in successive *rounds* (R1–R6), each changing one thing. The same labels are used in all figures and tables. "2x64" / "2x256" denotes the width of the two hidden layers of the Envelope Q-network (64 or 256 neurons per layer); "300k" / "1M" is the number of environment steps. A model is identified by round and training seed, e.g. "Envelope R5C seed 43". Fig. 8 shows the outcome of every trained model of every round on one scale, and Fig. 7 the training curves of all rounds.
 
 | Round | Setting | Outcome |
 |---|---|---|
@@ -150,7 +152,9 @@ The learning curves show the main obstacle:
 - **Round 5, 256 units:** training stays stable over 1M steps, which suggests that network capacity matters.
 - **Round 6 (semi-Markov discount, reward normalisation, observation history, longer exploration):** 2 of 5 seeds diverge into a stuck-phase policy within the first 50–60k steps.
 
-Fig. 8 summarises the outcome per trained model. With identical configurations, the best-to-fixed-time waiting ratio varies between 0.84 and 1.26 (round 3), 1.02 and 1.52 (round 5C), and 1.10 and 4.0 (round 6). Conclusions about a configuration therefore require several training seeds. A single run, as is common in the traffic-RL literature, is not sufficient.
+Fig. 7 now covers all rounds. R1 and R2 are available only for PCN (Envelope printed no per-episode values), and R1, R2 and R2b were measured without the insertion backlog, so their level is compared with the fixed-time value under the same old KPI. The R2b sweep shows the stuck-policy problem directly: all six Envelope configurations converge within about 20k steps to the same flat level, i.e. the same never-switching policy. In R4, the 2-objective runs collapse after about 30–70k steps and the 3-objective runs after about 150–200k steps.
+
+Fig. 8 summarises the outcome per trained model for all rounds R1–R6. Only R3 Envelope (2 of 3 seeds) is below fixed-time parity; R5C seed 43 is at parity. With identical configurations, the best-to-fixed-time waiting ratio varies between 0.84 and 1.26 (round 3), 1.02 and 1.52 (round 5C), and 1.10 and 4.0 (round 6). Conclusions about a configuration therefore require several training seeds. A single run, as is common in the traffic-RL literature, is not sufficient.
 
 ## 4. Threats to validity
 
@@ -183,11 +187,12 @@ Fig. 8 summarises the outcome per trained model. With identical configurations, 
 | fig01_reward_bias | The original per-action-average reward ranked "always switch" best although SUMO measured the largest queue for it; the per-second sum restores the correct ranking (one traffic seed). |
 | fig02_objective_correlation | Waiting, CO₂ and throughput of all round-3 policies are almost collinear (r = 0.993 and −0.938). |
 | fig03_fixed_time_front | Fixed-time plans built from catalogue phases: main- vs side-road trade-off (left) and CO₂ per plan (right). |
+| fig04b_pareto_all_rounds | Policy families of all Pareto-evaluated rounds (R3 Envelope and PCN, R5A, R5B, R5C, R6), each against its own fixed-time baseline. |
 | fig04_round3_pareto | Round-3 policy families vs native fixed-time: Envelope seeds 42 and 43 dominate it at queue-weighted preferences; PCN does not. |
 | fig05_round4_main_side | Round 4: Envelope with main-/side-road objectives learns only the two extremes, all dominated by the fixed-time front. |
 | fig06 / fig06b | Relative waiting / CO₂ vs fixed-time across 16 demand states, including the replication on independent seeds. |
-| fig07_learning_curves | Training curves: steady learning (round 3, 256 units) vs collapse (1M steps with 64 units, round 6). |
-| fig08_seed_spread | Best-to-fixed-time waiting ratio of every trained model: large spread between training seeds. |
+| fig07_learning_curves | Training curves of all rounds R1–R6: steady learning (R3, R5C) vs collapse (R4, R5B, R6) and the stuck policy of R2b. |
+| fig08_seed_spread | Waiting relative to fixed-time for every trained model of every round R1–R6: only R3 Envelope beats fixed-time, with a large spread between training seeds. |
 | fig09_paired_seeds | Paired per-seed comparison at the default preference, with the Wilcoxon test. |
 | fig10_weight_sensitivity | KPIs vs preference weight for single models. |
 | fig11_demand_imbalance | Gain vs side-road demand share and vs load. |

@@ -15,8 +15,8 @@ FIXED_KEY = "Fixed-time (catalogue phases, 42/41 s)"
 PANELS = [
     ("grid_round3_seeds100-104.json", "ENVELOPE_r3_seed43 w=[0.0, 1.0]", "R3 Envelope seed 43\n(traffic seeds 100-104)"),
     ("grid_round5_seeds200-204.json", "ENVELOPE_r3_seed43 w=[0.0, 1.0]", "R3 Envelope seed 43\n(replication, seeds 200-204)"),
-    ("grid_round5_seeds200-204.json", "ENVELOPE_r5_C1M_h256_seed43 w=[0.1, 0.9]", "R5 1M/256 seed 43\n(seeds 200-204)"),
-    ("grid_round5_seeds200-204.json", "ENVELOPE_r5_C1M_h256_seed42 w=[0.0, 1.0]", "R5 1M/256 seed 42\n(seeds 200-204)"),
+    ("grid_round5_seeds200-204.json", "ENVELOPE_r5_C1M_h256_seed43 w=[0.1, 0.9]", "R5C (1M, 2x256) seed 43\n(seeds 200-204)"),
+    ("grid_round5_seeds200-204.json", "ENVELOPE_r5_C1M_h256_seed42 w=[0.0, 1.0]", "R5C (1M, 2x256) seed 42\n(seeds 200-204)"),
 ]
 
 

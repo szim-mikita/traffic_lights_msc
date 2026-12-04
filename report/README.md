@@ -8,7 +8,7 @@ English and Russian.
 |---|---|
 | `text/analysis_en.md` | Analysis and discussion (English), with figure captions |
 | `text/analysis_ru.md` | The same analysis in Russian |
-| `figures/` | 13 figures, each as PNG (300 dpi) and vector PDF |
+| `figures/` | 14 figures, each as PNG (300 dpi) and vector PDF |
 | `tables/` | 6 tables, each as CSV, Markdown and LaTeX (`\input{}`-ready) |
 | `scripts/` | One script per figure (`figNN_*.py`), `make_tables.py`, `make_all.py`, shared `common.py` |
 | `data/` | Compact copies of the experiment outputs the scripts read (see below) |
@@ -23,6 +23,13 @@ python report/scripts/make_all.py
 No SUMO run is needed: every figure is built from the saved evaluation outputs in `data/`.
 Each script's docstring states what it shows and where its numbers come from.
 
+## Round labels
+
+R1 pilot (30k steps, actuated exploration) - R2 long (300k, no actuated exploration) - R2b Envelope
+hyper-parameter sweep - R3 insertion backlog counted (300k, 2x64) - R4 main- vs side-road objectives -
+R5A since-green input (300k, 2x64) - R5B 1M steps, 2x64 - R5C 1M steps, 2x256 - R6 SMDP discount +
+reward normalisation + observation history. "2x64" = two hidden layers of 64 neurons.
+
 ## Figures
 
 | File | Content | New analysis |
@@ -30,11 +37,12 @@ Each script's docstring states what it shows and where its numbers come from.
 | fig01_reward_bias | Old vs corrected reward vs SUMO ground truth | |
 | fig02_objective_correlation | Waiting / CO2 / throughput collinearity (round 3) | |
 | fig03_fixed_time_front | Fixed-time split family: main vs side road, CO2 per plan | |
+| fig04b_pareto_all_rounds | Policy families of R3, R5A-C and R6 vs fixed-time | yes |
 | fig04_round3_pareto | Round-3 Envelope and PCN policy families vs fixed-time | |
 | fig05_round4_main_side | Round-4 policies vs fixed-time front | |
 | fig06 / fig06b | Demand-grid heat maps (waiting / CO2) incl. replication on independent seeds | extended |
-| fig07_learning_curves | Training curves: stable learning vs collapse | yes |
-| fig08_seed_spread | Training-seed spread per configuration | yes |
+| fig07_learning_curves | Training curves of all rounds R1-R6 | yes |
+| fig08_seed_spread | Every trained model of every round R1-R6 vs fixed-time | yes |
 | fig09_paired_seeds | Paired per-seed comparison + Wilcoxon test | yes |
 | fig10_weight_sensitivity | KPIs vs preference weight | yes |
 | fig11_demand_imbalance | Gain vs demand imbalance and load | yes |
@@ -47,6 +55,8 @@ Each script's docstring states what it shows and where its numbers come from.
   `experiments/2026-12-01/` on branch `fix/morl-reward-and-evaluation`.
 - `data/pareto/round6_pareto/` and round-6 training results: from `experiments/2026-12-01-round6/`
   on branch `exp/smdp-normalized-history`.
+- `data/pcn_r1_r2_logs.csv.gz`: PCN per-iteration mean returns parsed from the R1/R2 text logs
+  (`pilot_morl.log`, `long_logs/pcn_*.log`).
 - `data/training_curves.csv.gz`: per-episode training KPIs condensed from the git-ignored
   `runs/live/*.jsonl` logs of both working copies (columns: run, episode, global_step,
   total_timesteps, actions, total_waiting_vehicle_seconds, total_co2_incl_backlog_kg,

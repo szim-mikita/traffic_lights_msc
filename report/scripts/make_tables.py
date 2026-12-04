@@ -95,7 +95,7 @@ for key in g5["cells"]:
         "Fixed waiting (s100-104)": f"{c3[FIXED_KEY]['total_waiting_vehicle_seconds']:,.0f}",
         "R3 s43 (s100-104)": pct(c3["ENVELOPE_r3_seed43 w=[0.0, 1.0]"]["total_waiting_vehicle_seconds"], c3[FIXED_KEY]["total_waiting_vehicle_seconds"]),
         "R3 s43 (s200-204)": pct(c5["ENVELOPE_r3_seed43 w=[0.0, 1.0]"]["total_waiting_vehicle_seconds"], c5[FIXED_KEY]["total_waiting_vehicle_seconds"]),
-        "R5 1M/256 s43": pct(c5["ENVELOPE_r5_C1M_h256_seed43 w=[0.1, 0.9]"]["total_waiting_vehicle_seconds"], c5[FIXED_KEY]["total_waiting_vehicle_seconds"]),
+        "R5C s43": pct(c5["ENVELOPE_r5_C1M_h256_seed43 w=[0.1, 0.9]"]["total_waiting_vehicle_seconds"], c5[FIXED_KEY]["total_waiting_vehicle_seconds"]),
         "R3 s43 CO2 (s200-204)": pct(c5["ENVELOPE_r3_seed43 w=[0.0, 1.0]"]["total_co2_incl_backlog_g"], c5[FIXED_KEY]["total_co2_incl_backlog_g"]),
     })
 write(pd.DataFrame(rows), "table3_traffic_states",

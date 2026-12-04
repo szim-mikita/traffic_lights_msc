@@ -1,6 +1,6 @@
 **Waiting change vs fixed-time (catalogue phases, 42/41 s) per demand state (veh/h/lane); 5 traffic seeds per cell**
 
-| Main flow | Side flow | Fixed waiting (s100-104) | R3 s43 (s100-104) | R3 s43 (s200-204) | R5 1M/256 s43 | R3 s43 CO2 (s200-204) |
+| Main flow | Side flow | Fixed waiting (s100-104) | R3 s43 (s100-104) | R3 s43 (s200-204) | R5C s43 | R3 s43 CO2 (s200-204) |
 |---|---|---|---|---|---|---|
 | 150 | 100 | 3,210 | +97.9% | +81.7% | +63.8% | +52.2% |
 | 150 | 250 | 5,187 | +27.2% | +30.9% | +35.1% | +21.4% |
