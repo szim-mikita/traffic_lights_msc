@@ -3,7 +3,7 @@
 Reads report/data/day24h/ written by run_day_24h.py (run on the Mac) and draws
   fig15_day24h_overview   demand, queue, waiting, CO2, reward and green split over the day
   fig15b_day24h_signals   signal-group timelines in three 10-minute windows (night, AM peak, PM peak)
-  fig15c_day24h_cumulative cumulative waiting and CO2 relative to native fixed-time
+  fig15c_day24h_cumulative cumulative waiting and CO2 (Envelope vs catalogue-phase fixed-time)
 and table7_day24h (hourly KPIs, CSV/MD/TEX).
 If the per-policy runs were written to sub-folders (day24h/<policy>/), they are merged.
 """
@@ -18,9 +18,11 @@ from matplotlib.patches import Patch
 from common import DATA, FIXED, SERIES, TAB, TEXT2, plt, save
 
 D = DATA / "day24h"
+# Baseline: fixed-time plan restricted to the catalogue phases, i.e. the same phases and
+# intergreen transitions the agent uses (like-for-like). The native SUMO program was also run
+# (data/day24h/native*.csv.gz, summary.json) but is not drawn, see analysis section 3.9.
 POLICIES = {  # file stem -> (label, colour, line style)
-    "native": ("Fixed-time (native)", FIXED, "-"),
-    "catalogue": ("Fixed-time (catalogue phases)", "#9c9c9c", "--"),
+    "catalogue": ("Fixed-time (catalogue phases)", FIXED, "-"),
     "envelope_w0-1": ("Envelope R3 seed 43, w = [0, 1]", SERIES[0], "-"),
 }
 APPROACH = {"W": "W main", "E": "E main", "N": "N side", "S": "S side"}
@@ -92,16 +94,16 @@ ax.set_title("B. Vehicles waiting at the junction (halted + not yet inserted)", 
 ax.legend(loc="upper left", fontsize=7.5)
 
 ax = axes[2]
-base = binned(runs["native"], "waiting", 60, "sum") if "native" in runs else None
+base = binned(runs["catalogue"], "waiting", 60, "sum")
 for stem, df in runs.items():
     lab, col, ls = POLICIES[stem]
-    if stem == "native":
+    if stem == "catalogue":
         continue
     w = binned(df, "waiting", 60, "sum")
     ax.plot(w.index, 100 * (w / base - 1), color=col, ls=ls, marker="o", ms=3.5, lw=1.4, label=lab)
 ax.axhline(0, color=FIXED, lw=0.8)
-ax.set_ylabel("Waiting vs native (%)")
-ax.set_title("C. Hourly total waiting time relative to native fixed-time (below 0 = better)", loc="left")
+ax.set_ylabel("Waiting vs fixed-time (%)")
+ax.set_title("C. Hourly total waiting time of Envelope relative to fixed-time (below 0 = better)", loc="left")
 ax.legend(loc="upper right", fontsize=7.5)
 
 ax = axes[3]
@@ -130,7 +132,7 @@ ax.set_title("F. Phase changes per hour", loc="left")
 ax.set_xlabel("Time of day (h)")
 ax.set_xlim(0, 24)
 ax.set_xticks(range(0, 25, 2))
-fig.suptitle("24-hour test: fixed-time vs best learned controller on a realistic daily profile",
+fig.suptitle("24-hour test: catalogue-phase fixed-time vs best learned controller on a realistic daily profile",
              x=0.01, ha="left", fontsize=11)
 fig.tight_layout(rect=(0, 0, 1, 0.985))
 save(fig, "fig15_day24h_overview")
@@ -158,16 +160,16 @@ for j, (title, t0) in enumerate(WINDOWS):
     ax.grid(False)
     ax.set_title(title, loc="left", fontsize=9)
     ax.set_xlabel("Seconds into window")
-    # queues per approach in the same window, envelope vs native
+    # queues per approach in the same window, Envelope vs fixed-time
     ax = axes[1, j]
-    for stem in ("native", "envelope_w0-1"):
+    for stem in ("catalogue", "envelope_w0-1"):
         if stem not in runs:
             continue
         df = runs[stem]
         seg = df[(df["t"] > t0) & (df["t"] <= t0 + 600)]
         main = seg["halt_W"] + seg["halt_E"]
         side = seg["halt_N"] + seg["halt_S"]
-        ls = POLICIES[stem][2] if stem != "native" else ":"
+        ls = "-" if stem != "catalogue" else ":"
         ax.plot(seg["t"] - t0, main, color=SERIES[0], ls=ls, lw=1.2)
         ax.plot(seg["t"] - t0, side, color=SERIES[1], ls=ls, lw=1.2)
     ax.set_xlim(0, 600)
@@ -176,7 +178,7 @@ for j, (title, t0) in enumerate(WINDOWS):
         ax.set_ylabel("Halted vehicles")
 handles = [Patch(color=KIND_COL["main"], label="main-road green"), Patch(color=KIND_COL["side"], label="side-road green"),
            Patch(color=KIND_COL["transition"], label="intergreen"),
-           plt.Line2D([], [], color=TEXT2, ls=":", label="queue, native fixed-time"),
+           plt.Line2D([], [], color=TEXT2, ls=":", label="queue, fixed-time"),
            plt.Line2D([], [], color=TEXT2, ls="-", label="queue, Envelope"),
            plt.Line2D([], [], color=SERIES[0], label="main-road queue"),
            plt.Line2D([], [], color=SERIES[1], label="side-road queue")]
@@ -207,24 +209,24 @@ for h in range(24):
     row = {"hour": f"{h:02d}-{h + 1:02d}"}
     for stem, df in runs.items():
         seg = df[(df["t"] > h * 3600) & (df["t"] <= (h + 1) * 3600)]
-        short = {"native": "native", "catalogue": "catalogue", "envelope_w0-1": "Envelope"}[stem]
+        short = {"catalogue": "fixed-time", "envelope_w0-1": "Envelope"}[stem]
         row[f"waiting {short} (veh·h)"] = round(seg["waiting"].sum() / 3600, 1)
         row[f"CO2 {short} (kg)"] = round(seg["co2_g"].sum() / 1000, 1)
-    if "native" in runs and "envelope_w0-1" in runs:
-        row["Envelope vs native waiting"] = f"{100 * (row['waiting Envelope (veh·h)'] / row['waiting native (veh·h)'] - 1):+.0f} %"
+    row["Envelope vs fixed-time waiting"] = f"{100 * (row['waiting Envelope (veh·h)'] / row['waiting fixed-time (veh·h)'] - 1):+.0f} %"
+    row["Envelope vs fixed-time CO2"] = f"{100 * (row['CO2 Envelope (kg)'] / row['CO2 fixed-time (kg)'] - 1):+.0f} %"
     rows.append(row)
 tot = {"hour": "total"}
 for k in rows[0]:
     if k != "hour" and not k.startswith("Envelope vs"):
         tot[k] = round(sum(r[k] for r in rows), 1)
-if "Envelope vs native waiting" in rows[0]:
-    tot["Envelope vs native waiting"] = f"{100 * (tot['waiting Envelope (veh·h)'] / tot['waiting native (veh·h)'] - 1):+.0f} %"
+tot["Envelope vs fixed-time waiting"] = f"{100 * (tot['waiting Envelope (veh·h)'] / tot['waiting fixed-time (veh·h)'] - 1):+.0f} %"
+tot["Envelope vs fixed-time CO2"] = f"{100 * (tot['CO2 Envelope (kg)'] / tot['CO2 fixed-time (kg)'] - 1):+.0f} %"
 rows.append(tot)
 t7 = pd.DataFrame(rows)
 cols = list(t7.columns)
 md = ["| " + " | ".join(cols) + " |", "|" + "---|" * len(cols)]
 md += ["| " + " | ".join(str(v) for v in row) + " |" for row in t7.itertuples(index=False)]
-caption = "24-hour test, hourly totals (waiting incl. insertion backlog; CO2 incl. idling backlog)"
+caption = "24-hour test, Envelope R3 seed 43 vs catalogue-phase fixed-time, hourly totals (waiting incl. insertion backlog; CO2 incl. idling backlog)"
 t7.to_csv(TAB / "table7_day24h.csv", index=False)
 (TAB / "table7_day24h.md").write_text(f"**{caption}**\n\n" + "\n".join(md) + "\n")
 esc = lambda v: str(v).replace("%", r"\%").replace("_", r"\_").replace("·", r"$\cdot$")  # noqa: E731
