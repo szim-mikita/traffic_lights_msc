@@ -1,0 +1,195 @@
+# Multi-objective reinforcement learning for traffic-signal control: results and analysis
+
+*Thesis report material. Figures: `report/figures/`, tables: `report/tables/`, generating scripts: `report/scripts/`. All numbers below come from those files; nothing is quoted from memory.*
+
+## 1. Experimental setup
+
+**Junction and simulator.** A single signalised junction (`R3C2_C`) of the catalogue network (`sumo_files/AI_agens_konyvtar/`) is simulated in SUMO (libsumo backend, results identical to TraCI). One episode is 900 s of simulated time.
+
+**Demand.** Each of the 8 incoming lanes draws a constant flow between 100 and 600 veh/h at the start of every episode. Arrivals are random (Poisson-like), and turning directions are random. Demand is constant within an episode: there are no peaks or ramps.
+
+**Actions.** The agent selects one of the 12 green states of the catalogue. A change of green applies the catalogue's ordered intergreen sequence (yellow and red-yellow, 5–7 s), and every green is held for at least 5 s. The extra "SUMO-actuated" action was used only in the pilot round (see §3.1).
+
+**Observation.** Only quantities that a real controller can measure are observed: per-detector occupancy, vehicle count and mean speed from the induction loops, the current phase and the time spent in it. From round 5 on, the time since each detector lane last had green is added.
+
+**Objectives.** The main configuration uses a 2-dimensional reward vector, both terms to be minimised:
+
+- `co2`: CO₂ emitted on the approach lanes, plus the idling emission of vehicles that are waiting to enter the network (the *insertion backlog*);
+- `queue_length`: the number of halted vehicles, again including the insertion backlog.
+
+Both terms are summed per simulated second (§2). Round 4 tested a conflicting pair instead: main-road waiting vs. the longest individual side-road wait.
+
+**Algorithms.** We used two MORL algorithms from MORL-Baselines:
+
+- **Envelope Q-learning**: a single network conditioned on the preference weight vector *w*;
+- **Pareto-Conditioned Networks (PCN)**: conditioned on a desired return and horizon.
+
+**Evaluation protocol.** The evaluation is designed so that the result does not depend on the reward definition:
+
+- Every controller is evaluated on *held-out traffic seeds* (100–119, and 200–204 for the replication), which are never used in training. All controllers see exactly the same traffic on a given seed, so the comparisons are paired.
+- Performance is reported in SUMO KPIs that are independent of the reward: total waiting time including the backlog (veh·s), CO₂ including the backlog (kg), vehicles arrived, and throughput (veh/h).
+- A *training seed* (42–46) fixes one training run: network initialisation, exploration and the order of training episodes. Different training seeds of the same configuration are independent repetitions.
+
+**Baselines.**
+
+1. *Native fixed-time*: the network's own SUMO program 0, a two-phase plan with 42/41 s greens and 3+1 s intergreens.
+2. *Catalogue-phase fixed-time*: the same plan rebuilt from the agent's own two catalogue greens and the catalogue intergreens. This is the fairest comparison, because the controller has exactly the same means as the agent. It is used from round 5 on.
+
+Fig. 3 additionally shows a family of 35 fixed-time splits (main green 10–90 s × side green 10–55 s).
+
+## 2. Methodological corrections made before the reported results
+
+An earlier code review found conceptual errors that made the first results invalid. They were fixed on branch `fix/morl-reward-and-evaluation`. The full write-up is in `docs/methodology/` on that branch.
+
+1. **Reward aggregation (Fig. 1).** The original return was a per-action average, so it scaled with the number of decisions instead of the true cost. On one seed it ranked "always switch" as the best queue policy, while SUMO measured the largest queue for it (27.1 vs. 14.4 vehicles for fixed-time). The reward is now a per-second sum, and its ranking agrees with the SUMO measurement.
+2. **Transitions** (yellow and red-yellow seconds) were not measured at all. They are now measured.
+3. **Insertion backlog.** Vehicles that could not enter a blocked approach were invisible to both objectives. "Never serve one approach" therefore looked cheap, and Envelope learned exactly that policy (rounds 2 and 2b). Counting the backlog was the single change that made learning work (round 3).
+4. **Fair baseline.** The fixed-time plan uses only the agent's catalogue phases (baseline 2 above).
+5. **Other fixes.** Conflicting "G" movements in catalogue greens were removed, seeding was made reproducible, a separate evaluation environment was introduced, and the Envelope discount was changed from γ = 1 to 0.99.
+
+Results of rounds 1–2 were obtained before fix 3. Their KPIs are therefore not comparable with those of rounds 3–6 and are reported only qualitatively (Table 1).
+
+## 3. Results
+
+### 3.1 Overview of the rounds (Table 1)
+
+| Round | Setting | Outcome |
+|---|---|---|
+| 1 | Pilot | PCN chose the SUMO-actuated action 94 % of the time, which inherited the exploration bias (75 % of exploratory actions were actuated); about 2× the fixed-time waiting. |
+| 2 | 300k steps, no actuated exploration | PCN switched too often (71–85 phase changes in 900 s). Envelope never switched. |
+| 2b | Six Envelope hyper-parameter variants | All six still got stuck. This showed that the cause lay in the objective, not in the hyper-parameters. |
+| 3 | Insertion backlog counted | First configuration in which learned policies beat fixed-time. |
+| 4 | Main- vs side-road objectives | Envelope learned only the two extreme policies. |
+| 5 | Since-green input, longer training, larger network | 5A: no gain. 5B (1M steps, 64 units): collapse. 5C (1M steps, 256 units): one seed at parity with fixed-time. |
+| 6 | Semi-Markov discount, reward normalisation, 4-step observation history, longer exploration | No improvement; 2 of 5 seeds collapsed. |
+
+### 3.2 The efficiency objectives are almost collinear (Fig. 2)
+
+Across all 63 round-3 preference points, total waiting and CO₂ correlate with r = +0.993, and waiting and arrived vehicles with r = −0.938.
+
+On this junction a policy that reduces waiting also reduces CO₂ and serves more vehicles. The "Pareto front" of the CO₂ + queue problem is therefore essentially one-dimensional, and the preference weight mostly selects *how good* a policy is, not *which trade-off* it makes. This is a substantive finding for the thesis: the choice of objectives decides whether multi-objective RL has anything to offer. Throughput, waiting and CO₂ are better reported as KPIs than used as competing objectives.
+
+### 3.3 A genuine trade-off exists between road users (Fig. 3, Fig. 5, Table 4)
+
+The fixed-time split family shows a real conflict between the two road users:
+
+- Giving the main road more green reduces main-road waiting by two orders of magnitude (from about 125 000 to about 1 100 veh·s).
+- In the same direction, the longest side-road wait rises from about 45 s to about 690 s.
+
+The native 42/41 s split sits near the knee of this front. CO₂ (Fig. 3, right) is minimal in a band of balanced plans, roughly 30/30 to 42/41 s.
+
+When Envelope was trained on exactly this objective pair (round 4, Fig. 5), however, it found only the two extremes:
+
+- "always main road": about 200 veh·s of main-road waiting, but about 850 s of side-road starvation;
+- "always side road": a side-road wait of about 15–30 s, but more than 200 000 veh·s on the main road.
+
+Every learned point lies above and to the right of the fixed-time front. Two explanations are consistent with the data:
+
+- a useful *cyclic* policy is hard to reach by ε-greedy exploration over 12 actions;
+- `side_max_wait` is a sparse signal that improves only when the longest-waiting vehicle finally departs.
+
+### 3.4 Best result: Envelope, round 3 (Fig. 4, Table 2)
+
+With the CO₂ + queue objectives and the backlog counted, two of the three Envelope training seeds produce policies that dominate the native fixed-time program. The comparison uses 10 held-out traffic seeds, and the best preference is w = [0, 1], i.e. queue only.
+
+| | Waiting (veh·s) | CO₂ (kg) | Arrived |
+|---|---|---|---|
+| Native fixed-time | 17 334 | 49.2 | 640 |
+| Envelope R3 seed 43 | 14 539 (−16.1 %) | 47.0 (−4.4 %) | 658 |
+| Envelope R3 seed 42 | 15 118 (−12.8 %) | 46.8 (−4.8 %) | 652 |
+| Envelope R3 seed 44 | 21 908 (+26.4 %) | 57.3 (+16.5 %) | 642 |
+
+For seeds 42 and 43, 6 of the 11 evaluated preferences are not dominated by fixed-time. PCN is far worse on every seed: its best points need 2.0–2.7× the fixed-time waiting. A plausible reason is that PCN was trained on 8 fixed traffic scenarios and does not generalise to new demand.
+
+### 3.5 The result is preference- and seed-dependent (Fig. 9, Fig. 10, Table 5)
+
+Fig. 10 shows that the learned family is not smooth. Waiting increases steadily with the CO₂ weight, and individual models can switch abruptly between a good cyclic policy and a stuck one. For example, R5 1M/256 seed 43 is at parity at w_CO₂ = 0.1 but collapses at w_CO₂ = 0 (≈ 180 000 veh·s).
+
+At the *default* preference w = [0.5, 0.5], the round-3 models are worse than the native fixed-time on 20 paired traffic seeds (Fig. 9, two-sided Wilcoxon signed-rank test):
+
+| Model | Median waiting change | Seeds where RL is better | p |
+|---|---|---|---|
+| Envelope R3 seed 43 | +15.8 % | 4/20 | 0.030 |
+| Envelope R3 seed 42 | +13.5 % | 5/20 | 0.083 |
+| Envelope R3 seed 44 | +159 % | 0/20 | < 0.001 |
+| PCN R3 seed 43 | +136 % | 1/20 | < 0.001 |
+
+The improvement in §3.4 therefore holds only for a *selected* preference. That preference was chosen on the same 10 seeds on which it is reported (see §4).
+
+### 3.6 Where the adaptive controller pays off: demand states (Fig. 6, Fig. 11, Table 3)
+
+On a 4 × 4 grid of constant demand states, each with 5 seeds, the round-3 model (seed 43, w = [0, 1]) is compared with the catalogue-phase fixed-time plan. It is better in 11 of 16 states. Crucially, the *same* 11/16 holds on an independent seed set (200–204), so this pattern replicates:
+
+| Demand situation (main/side, veh/h/lane) | Waiting change |
+|---|---|
+| Strong side road + weak main road (150/400, 150/550) | −50 % to −72 % |
+| Strong main road + weak side road (450–600/100) | −29 % to −63 % |
+| Balanced medium or high demand | roughly parity (−13 % to +2 %) |
+| Light demand (150/100, 150/250) | worse, +27 % to +98 % (small in absolute terms: about 3 200 → 6 300 veh·s) |
+
+CO₂ follows the same pattern with smaller amplitude (Fig. 6b).
+
+Fig. 11 re-plots the same data against the side-road share of the demand. The gains concentrate where demand is unbalanced, i.e. where the fixed 42/41 s split is mistuned. Losses occur at light load, where the agent switches unnecessarily and pays for intergreens. This is the clearest evidence that the learned controller *adapts*. It is not uniformly better than fixed-time, but it is better exactly where adaptivity should matter.
+
+The round-5 models (1M steps, 256 units) are slightly closer to fixed-time on average (10 held-out seeds). On the grid, however, they generalise worse: 7/16 states for seed 43 and 4/16 for seed 42.
+
+### 3.7 What the controllers do (Fig. 12)
+
+On traffic seed 100 the controllers behave very differently:
+
+- **Native fixed-time:** a rigid 42/41 s cycle with two greens.
+- **Round-3 Envelope:** essentially the same two greens (the main-road green `rrrGGGGrrrrGGGG` and the side-road green `GGgrrrrrGGgrrrr`) with variable green lengths (≈ 35–55 s), i.e. an adaptive two-phase controller.
+- **PCN:** 30 phase changes in 600 s across 8 different greens. A large share of its time is spent in intergreens, after which it locks into one green.
+
+### 3.8 Training is unstable (Fig. 7, Fig. 8)
+
+The learning curves show the main obstacle:
+
+- **Round 3 (300k steps):** all three seeds improve and then plateau.
+- **Round 5, 1M steps, 64 units:** both seeds collapse. Seed 42 collapses at about 280k steps. Seed 43 reaches near-fixed-time training performance at about 400k steps and collapses at about 600k. Neither recovers, so the best intermediate model is lost.
+- **Round 5, 256 units:** training stays stable over 1M steps, which suggests that network capacity matters.
+- **Round 6 (semi-Markov discount, reward normalisation, observation history, longer exploration):** 2 of 5 seeds diverge into a stuck-phase policy within the first 50–60k steps.
+
+Fig. 8 summarises the outcome per trained model. With identical configurations, the best-to-fixed-time waiting ratio varies between 0.84 and 1.26 (round 3), 1.02 and 1.52 (round 5C), and 1.10 and 4.0 (round 6). Conclusions about a configuration therefore require several training seeds. A single run, as is common in the traffic-RL literature, is not sufficient.
+
+## 4. Threats to validity
+
+1. **Preference selection.** The best preference was selected on the same 10 evaluation seeds on which it is reported. The demand-grid replication on seeds 200–204 is independent and confirms the pattern. The headline −16 % should nevertheless be re-estimated with a validation/test split of traffic seeds.
+2. **Few training seeds.** There are 2–5 seeds per configuration, and the spread between seeds is larger than most differences between configurations.
+3. **Two baselines.** Rounds 3–4 were evaluated against the native program (17 334 veh·s), rounds 5–6 against the catalogue-phase plan (18 408 veh·s). Ratios are computed against the baseline of the same evaluation and are not interchangeable.
+4. **Rounds 1–2** were measured before the insertion backlog was counted and are not quantitatively comparable.
+5. **Constant demand within an episode** favours fixed-time control. Time-varying demand (peaks, ramps) would be the more realistic test for an adaptive controller.
+6. **Single junction, simulated detectors and the SUMO emission model.** The CO₂ figures follow SUMO's default emission class and are relative, not absolute, estimates.
+7. **Training curves** (Fig. 7) include ε-greedy exploration and random demand, so they are higher than greedy evaluations. The fixed-time line in Fig. 7 is indicative only.
+
+## 5. Conclusions
+
+1. After the methodological corrections, an Envelope MORL controller that sees only loop-detector data can beat a fixed-time plan built from the same phases. The best result is −16 % waiting and −4 % CO₂ on held-out traffic. The gain is concentrated in unbalanced demand states, and it replicates on independent seeds.
+2. The gain is not robust. It depends on the training seed, on the evaluation preference and on the demand level, and training can collapse catastrophically.
+3. With CO₂ and queue as objectives, MORL has no real trade-off to learn, because the objectives are collinear. A conflicting pair (main vs. side road) produces a real front for fixed-time control, but the current exploration finds only its extremes.
+4. PCN did not generalise beyond its training scenarios in any round.
+
+## 6. Recommended next steps
+
+- **Checkpoint selection on validation seeds** and a separate test-seed report; this addresses both the collapse and the selection bias.
+- **At least 5 training seeds** per configuration, reported as median and inter-quartile range. The ablation runner `tools/run_ablation.sh` on branch `exp/smdp-normalized-history` already does this.
+- **Time-varying demand scenarios**, where adaptive control is expected to pay off.
+- **Better exploration for the conflicting objectives.** Options are seeding the replay buffer with fixed-time episodes or a denser side-road objective (penalise every side-road vehicle waiting longer than 60 s).
+
+## 7. Figure and table list
+
+| File | Caption |
+|---|---|
+| fig01_reward_bias | The original per-action-average reward ranked "always switch" best although SUMO measured the largest queue for it; the per-second sum restores the correct ranking (one traffic seed). |
+| fig02_objective_correlation | Waiting, CO₂ and throughput of all round-3 policies are almost collinear (r = 0.993 and −0.938). |
+| fig03_fixed_time_front | Fixed-time plans built from catalogue phases: main- vs side-road trade-off (left) and CO₂ per plan (right). |
+| fig04_round3_pareto | Round-3 policy families vs native fixed-time: Envelope seeds 42 and 43 dominate it at queue-weighted preferences; PCN does not. |
+| fig05_round4_main_side | Round 4: Envelope with main-/side-road objectives learns only the two extremes, all dominated by the fixed-time front. |
+| fig06 / fig06b | Relative waiting / CO₂ vs fixed-time across 16 demand states, including the replication on independent seeds. |
+| fig07_learning_curves | Training curves: steady learning (round 3, 256 units) vs collapse (1M steps with 64 units, round 6). |
+| fig08_seed_spread | Best-to-fixed-time waiting ratio of every trained model: large spread between training seeds. |
+| fig09_paired_seeds | Paired per-seed comparison at the default preference, with the Wilcoxon test. |
+| fig10_weight_sensitivity | KPIs vs preference weight for single models. |
+| fig11_demand_imbalance | Gain vs side-road demand share and vs load. |
+| fig12_signal_timeline | Signal-state timelines of fixed-time, Envelope and PCN. |
+| table1–table6 | Rounds overview, best models, demand grid, fixed-time front, paired statistics, hyper-parameters (CSV / Markdown / LaTeX). |

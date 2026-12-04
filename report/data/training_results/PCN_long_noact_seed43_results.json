@@ -1,0 +1,189 @@
+{
+  "created_at_utc": "2026-12-01T13:38:43.152821+00:00",
+  "model_path": "weights/PCN_long_noact_seed43.pt",
+  "environment": {
+    "class": "TrafficMORLEnv",
+    "traffic_light_id": "R3C2_C",
+    "simulation_time": 900,
+    "random_traffic": true,
+    "sumo_backend": "libsumo",
+    "route_file": null,
+    "flow_range": [
+      100,
+      600
+    ],
+    "reward_components": [
+      "co2",
+      "queue_length"
+    ],
+    "reward_normalization": "scaled_sum",
+    "reward_scales": [
+      10000.0,
+      10.0
+    ],
+    "measure_during_transition": true,
+    "scenario_seeds": [
+      1085174817,
+      1400801999,
+      861799003,
+      94006792,
+      1239425791,
+      43013210,
+      593941932,
+      1802195297
+    ],
+    "min_green_time": 5,
+    "state_penalty_threshold": 45.0,
+    "state_penalty_steepness": 0.1,
+    "actuated_max_green_time": 60
+  },
+  "training": {
+    "algorithm": "pcn",
+    "total_timesteps": 300000,
+    "seed": 43,
+    "ref_point": [
+      -90000.0,
+      -90000.0
+    ],
+    "max_return": [
+      0.0,
+      0.0
+    ],
+    "scaling_factor": [
+      0.0011111111380159855,
+      0.0011111111380159855,
+      0.0055555556900799274
+    ],
+    "learning_rate": 0.001,
+    "gamma": 1.0,
+    "batch_size": 256,
+    "hidden_dim": 64,
+    "epsilon_start": 0.2,
+    "epsilon_end": 0.02,
+    "epsilon_decay_steps": 300000,
+    "initial_episodes": 20,
+    "step_episodes": 5,
+    "model_updates": 50,
+    "max_buffer_size": 100,
+    "num_points_pf": 100,
+    "num_eval_weights_for_eval": 50,
+    "epsilon_schedule_steps": 300146,
+    "epsilon_exploration_actions": 32560,
+    "policy_actions": 265755,
+    "actuated_exploration_probability": 0.0,
+    "random_phase_exploration_probability": 1.0,
+    "actuated_exploration_actions": 0,
+    "random_phase_exploration_actions": 34391
+  },
+  "evaluation": {
+    "episodes": 10,
+    "returns": [
+      [
+        -3751.8203125,
+        -1609.2998046875
+      ],
+      [
+        -4410.14013671875,
+        -1826.699951171875
+      ],
+      [
+        -4169.037109375,
+        -1817.0
+      ],
+      [
+        -3682.269775390625,
+        -1694.4000244140625
+      ],
+      [
+        -3861.019287109375,
+        -1835.6002197265625
+      ],
+      [
+        -3762.235595703125,
+        -1695.9000244140625
+      ],
+      [
+        -3564.96435546875,
+        -1641.800048828125
+      ],
+      [
+        -3957.46728515625,
+        -1676.2996826171875
+      ],
+      [
+        -3980.1435546875,
+        -1750.400146484375
+      ],
+      [
+        -4192.83740234375,
+        -1828.0
+      ]
+    ],
+    "replay_returns": [
+      [
+        -3706.2119140625,
+        -1351.1998291015625
+      ],
+      [
+        -3800.955810546875,
+        -1248.8997802734375
+      ],
+      [
+        -3782.367919921875,
+        -1200.7000732421875
+      ],
+      [
+        -3690.262451171875,
+        -1272.5999755859375
+      ],
+      [
+        -3627.3525390625,
+        -1287.4000244140625
+      ],
+      [
+        -3671.98193359375,
+        -1229.199951171875
+      ],
+      [
+        -3685.0302734375,
+        -1193.30029296875
+      ],
+      [
+        -3631.024169921875,
+        -1234.89990234375
+      ],
+      [
+        -3577.516845703125,
+        -1211.6998291015625
+      ],
+      [
+        -3568.7607421875,
+        -1124.8004150390625
+      ]
+    ],
+    "replay_horizons": [
+      97,
+      95,
+      93,
+      91,
+      93,
+      95,
+      96,
+      95,
+      97,
+      95
+    ],
+    "return_distances": [
+      262.09869384765625,
+      839.6181030273438,
+      727.556640625,
+      421.8757629394531,
+      595.9224853515625,
+      475.3468933105469,
+      464.2928466796875,
+      548.998046875,
+      672.5372314453125,
+      940.1921997070312
+    ]
+  }
+}

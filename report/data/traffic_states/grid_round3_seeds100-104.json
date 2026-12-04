@@ -1,0 +1,375 @@
+{
+  "main_flows": [
+    150,
+    300,
+    450,
+    600
+  ],
+  "side_flows": [
+    100,
+    250,
+    400,
+    550
+  ],
+  "seeds": [
+    100,
+    101,
+    102,
+    103,
+    104
+  ],
+  "cells": {
+    "150/100": {
+      "Fixed-time (catalogue phases, 42/41 s)": {
+        "total_waiting_vehicle_seconds": 3209.6,
+        "total_co2_incl_backlog_g": 11894.133911170062,
+        "throughput_veh_per_h": 1057.1486033519554
+      },
+      "ENVELOPE_r3_seed43 w=[0.0, 1.0]": {
+        "total_waiting_vehicle_seconds": 6350.4,
+        "total_co2_incl_backlog_g": 18810.506010221165,
+        "throughput_veh_per_h": 1000.0
+      },
+      "ENVELOPE_r3_seed42 w=[0.1, 0.9]": {
+        "total_waiting_vehicle_seconds": 6161.4,
+        "total_co2_incl_backlog_g": 16858.90920740451,
+        "throughput_veh_per_h": 994.4
+      },
+      "ENVELOPE_r4_3obj_seed43 w=[0.65, 0.35, 0.0]": {
+        "total_waiting_vehicle_seconds": 21430.4,
+        "total_co2_incl_backlog_g": 44527.68169996595,
+        "throughput_veh_per_h": 908.0
+      }
+    },
+    "150/250": {
+      "Fixed-time (catalogue phases, 42/41 s)": {
+        "total_waiting_vehicle_seconds": 5187.4,
+        "total_co2_incl_backlog_g": 17691.683657062655,
+        "throughput_veh_per_h": 1320.8
+      },
+      "ENVELOPE_r3_seed43 w=[0.0, 1.0]": {
+        "total_waiting_vehicle_seconds": 6597.8,
+        "total_co2_incl_backlog_g": 20691.445393115206,
+        "throughput_veh_per_h": 1303.2
+      },
+      "ENVELOPE_r3_seed42 w=[0.1, 0.9]": {
+        "total_waiting_vehicle_seconds": 6731.0,
+        "total_co2_incl_backlog_g": 20826.235369814578,
+        "throughput_veh_per_h": 1308.0
+      },
+      "ENVELOPE_r4_3obj_seed43 w=[0.65, 0.35, 0.0]": {
+        "total_waiting_vehicle_seconds": 20971.0,
+        "total_co2_incl_backlog_g": 46652.62477873807,
+        "throughput_veh_per_h": 1219.2
+      }
+    },
+    "150/400": {
+      "Fixed-time (catalogue phases, 42/41 s)": {
+        "total_waiting_vehicle_seconds": 15966.0,
+        "total_co2_incl_backlog_g": 37200.851193470226,
+        "throughput_veh_per_h": 1472.0
+      },
+      "ENVELOPE_r3_seed43 w=[0.0, 1.0]": {
+        "total_waiting_vehicle_seconds": 8069.4,
+        "total_co2_incl_backlog_g": 25648.592991879792,
+        "throughput_veh_per_h": 1550.4
+      },
+      "ENVELOPE_r3_seed42 w=[0.1, 0.9]": {
+        "total_waiting_vehicle_seconds": 9407.0,
+        "total_co2_incl_backlog_g": 28012.72628759226,
+        "throughput_veh_per_h": 1536.8
+      },
+      "ENVELOPE_r4_3obj_seed43 w=[0.65, 0.35, 0.0]": {
+        "total_waiting_vehicle_seconds": 29187.4,
+        "total_co2_incl_backlog_g": 62429.19713582876,
+        "throughput_veh_per_h": 1396.0
+      }
+    },
+    "150/550": {
+      "Fixed-time (catalogue phases, 42/41 s)": {
+        "total_waiting_vehicle_seconds": 45152.2,
+        "total_co2_incl_backlog_g": 82681.73356263191,
+        "throughput_veh_per_h": 1560.0
+      },
+      "ENVELOPE_r3_seed43 w=[0.0, 1.0]": {
+        "total_waiting_vehicle_seconds": 12661.4,
+        "total_co2_incl_backlog_g": 36889.625354425734,
+        "throughput_veh_per_h": 1839.2
+      },
+      "ENVELOPE_r3_seed42 w=[0.1, 0.9]": {
+        "total_waiting_vehicle_seconds": 15263.6,
+        "total_co2_incl_backlog_g": 40990.99527733061,
+        "throughput_veh_per_h": 1830.4
+      },
+      "ENVELOPE_r4_3obj_seed43 w=[0.65, 0.35, 0.0]": {
+        "total_waiting_vehicle_seconds": 58732.2,
+        "total_co2_incl_backlog_g": 108949.08709889468,
+        "throughput_veh_per_h": 1436.0
+      }
+    },
+    "300/100": {
+      "Fixed-time (catalogue phases, 42/41 s)": {
+        "total_waiting_vehicle_seconds": 5746.4,
+        "total_co2_incl_backlog_g": 23428.174642965685,
+        "throughput_veh_per_h": 1896.0
+      },
+      "ENVELOPE_r3_seed43 w=[0.0, 1.0]": {
+        "total_waiting_vehicle_seconds": 6669.2,
+        "total_co2_incl_backlog_g": 26408.453510182666,
+        "throughput_veh_per_h": 1857.6
+      },
+      "ENVELOPE_r3_seed42 w=[0.1, 0.9]": {
+        "total_waiting_vehicle_seconds": 5829.6,
+        "total_co2_incl_backlog_g": 21626.667994615087,
+        "throughput_veh_per_h": 1854.4
+      },
+      "ENVELOPE_r4_3obj_seed43 w=[0.65, 0.35, 0.0]": {
+        "total_waiting_vehicle_seconds": 45218.8,
+        "total_co2_incl_backlog_g": 90790.52379632383,
+        "throughput_veh_per_h": 1544.0
+      }
+    },
+    "300/250": {
+      "Fixed-time (catalogue phases, 42/41 s)": {
+        "total_waiting_vehicle_seconds": 7355.2,
+        "total_co2_incl_backlog_g": 28684.459335767904,
+        "throughput_veh_per_h": 2184.8
+      },
+      "ENVELOPE_r3_seed43 w=[0.0, 1.0]": {
+        "total_waiting_vehicle_seconds": 8184.0,
+        "total_co2_incl_backlog_g": 31788.080758701668,
+        "throughput_veh_per_h": 2147.2
+      },
+      "ENVELOPE_r3_seed42 w=[0.1, 0.9]": {
+        "total_waiting_vehicle_seconds": 8472.0,
+        "total_co2_incl_backlog_g": 31257.25151966548,
+        "throughput_veh_per_h": 2149.6
+      },
+      "ENVELOPE_r4_3obj_seed43 w=[0.65, 0.35, 0.0]": {
+        "total_waiting_vehicle_seconds": 38047.6,
+        "total_co2_incl_backlog_g": 80396.7439935532,
+        "throughput_veh_per_h": 1932.8
+      }
+    },
+    "300/400": {
+      "Fixed-time (catalogue phases, 42/41 s)": {
+        "total_waiting_vehicle_seconds": 20267.8,
+        "total_co2_incl_backlog_g": 51588.59654709475,
+        "throughput_veh_per_h": 2357.6
+      },
+      "ENVELOPE_r3_seed43 w=[0.0, 1.0]": {
+        "total_waiting_vehicle_seconds": 13033.4,
+        "total_co2_incl_backlog_g": 43272.70160065369,
+        "throughput_veh_per_h": 2401.6
+      },
+      "ENVELOPE_r3_seed42 w=[0.1, 0.9]": {
+        "total_waiting_vehicle_seconds": 14741.0,
+        "total_co2_incl_backlog_g": 45328.30157259494,
+        "throughput_veh_per_h": 2404.0
+      },
+      "ENVELOPE_r4_3obj_seed43 w=[0.65, 0.35, 0.0]": {
+        "total_waiting_vehicle_seconds": 56862.2,
+        "total_co2_incl_backlog_g": 110521.34640830061,
+        "throughput_veh_per_h": 2065.6
+      }
+    },
+    "300/550": {
+      "Fixed-time (catalogue phases, 42/41 s)": {
+        "total_waiting_vehicle_seconds": 49483.2,
+        "total_co2_incl_backlog_g": 96947.65722891719,
+        "throughput_veh_per_h": 2387.2
+      },
+      "ENVELOPE_r3_seed43 w=[0.0, 1.0]": {
+        "total_waiting_vehicle_seconds": 28151.0,
+        "total_co2_incl_backlog_g": 69211.06609357087,
+        "throughput_veh_per_h": 2557.6
+      },
+      "ENVELOPE_r3_seed42 w=[0.1, 0.9]": {
+        "total_waiting_vehicle_seconds": 32746.6,
+        "total_co2_incl_backlog_g": 75598.38347220227,
+        "throughput_veh_per_h": 2541.6
+      },
+      "ENVELOPE_r4_3obj_seed43 w=[0.65, 0.35, 0.0]": {
+        "total_waiting_vehicle_seconds": 90104.2,
+        "total_co2_incl_backlog_g": 160344.82298927894,
+        "throughput_veh_per_h": 2034.4
+      }
+    },
+    "450/100": {
+      "Fixed-time (catalogue phases, 42/41 s)": {
+        "total_waiting_vehicle_seconds": 10135.0,
+        "total_co2_incl_backlog_g": 39641.77210343195,
+        "throughput_veh_per_h": 2792.8
+      },
+      "ENVELOPE_r3_seed43 w=[0.0, 1.0]": {
+        "total_waiting_vehicle_seconds": 7160.0,
+        "total_co2_incl_backlog_g": 34459.06504914452,
+        "throughput_veh_per_h": 2726.4
+      },
+      "ENVELOPE_r3_seed42 w=[0.1, 0.9]": {
+        "total_waiting_vehicle_seconds": 6615.4,
+        "total_co2_incl_backlog_g": 29053.591845600684,
+        "throughput_veh_per_h": 2732.0
+      },
+      "ENVELOPE_r4_3obj_seed43 w=[0.65, 0.35, 0.0]": {
+        "total_waiting_vehicle_seconds": 90564.6,
+        "total_co2_incl_backlog_g": 167284.7726530542,
+        "throughput_veh_per_h": 1997.6
+      }
+    },
+    "450/250": {
+      "Fixed-time (catalogue phases, 42/41 s)": {
+        "total_waiting_vehicle_seconds": 12802.8,
+        "total_co2_incl_backlog_g": 47254.992930697495,
+        "throughput_veh_per_h": 3099.2
+      },
+      "ENVELOPE_r3_seed43 w=[0.0, 1.0]": {
+        "total_waiting_vehicle_seconds": 10251.6,
+        "total_co2_incl_backlog_g": 43027.78967506573,
+        "throughput_veh_per_h": 3029.6
+      },
+      "ENVELOPE_r3_seed42 w=[0.1, 0.9]": {
+        "total_waiting_vehicle_seconds": 10680.8,
+        "total_co2_incl_backlog_g": 42893.284390179404,
+        "throughput_veh_per_h": 3029.6
+      },
+      "ENVELOPE_r4_3obj_seed43 w=[0.65, 0.35, 0.0]": {
+        "total_waiting_vehicle_seconds": 66839.4,
+        "total_co2_incl_backlog_g": 127172.69024644615,
+        "throughput_veh_per_h": 2626.4
+      }
+    },
+    "450/400": {
+      "Fixed-time (catalogue phases, 42/41 s)": {
+        "total_waiting_vehicle_seconds": 27222.0,
+        "total_co2_incl_backlog_g": 71991.33515081338,
+        "throughput_veh_per_h": 3258.4
+      },
+      "ENVELOPE_r3_seed43 w=[0.0, 1.0]": {
+        "total_waiting_vehicle_seconds": 25963.8,
+        "total_co2_incl_backlog_g": 72135.72037756458,
+        "throughput_veh_per_h": 3180.8
+      },
+      "ENVELOPE_r3_seed42 w=[0.1, 0.9]": {
+        "total_waiting_vehicle_seconds": 24499.8,
+        "total_co2_incl_backlog_g": 69104.02274639587,
+        "throughput_veh_per_h": 3190.4
+      },
+      "ENVELOPE_r4_3obj_seed43 w=[0.65, 0.35, 0.0]": {
+        "total_waiting_vehicle_seconds": 100734.8,
+        "total_co2_incl_backlog_g": 177516.68682257377,
+        "throughput_veh_per_h": 2593.6
+      }
+    },
+    "450/550": {
+      "Fixed-time (catalogue phases, 42/41 s)": {
+        "total_waiting_vehicle_seconds": 53814.2,
+        "total_co2_incl_backlog_g": 113357.11009453805,
+        "throughput_veh_per_h": 3302.4
+      },
+      "ENVELOPE_r3_seed43 w=[0.0, 1.0]": {
+        "total_waiting_vehicle_seconds": 47525.4,
+        "total_co2_incl_backlog_g": 106345.77485897925,
+        "throughput_veh_per_h": 3252.0
+      },
+      "ENVELOPE_r3_seed42 w=[0.1, 0.9]": {
+        "total_waiting_vehicle_seconds": 52004.4,
+        "total_co2_incl_backlog_g": 112241.0211582977,
+        "throughput_veh_per_h": 3252.0
+      },
+      "ENVELOPE_r4_3obj_seed43 w=[0.65, 0.35, 0.0]": {
+        "total_waiting_vehicle_seconds": 125896.4,
+        "total_co2_incl_backlog_g": 216162.47003985723,
+        "throughput_veh_per_h": 2645.6
+      }
+    },
+    "600/100": {
+      "Fixed-time (catalogue phases, 42/41 s)": {
+        "total_waiting_vehicle_seconds": 19704.2,
+        "total_co2_incl_backlog_g": 63631.56900953817,
+        "throughput_veh_per_h": 3645.6
+      },
+      "ENVELOPE_r3_seed43 w=[0.0, 1.0]": {
+        "total_waiting_vehicle_seconds": 7807.6,
+        "total_co2_incl_backlog_g": 41274.86214513083,
+        "throughput_veh_per_h": 3611.2
+      },
+      "ENVELOPE_r3_seed42 w=[0.1, 0.9]": {
+        "total_waiting_vehicle_seconds": 7691.4,
+        "total_co2_incl_backlog_g": 37804.72250872714,
+        "throughput_veh_per_h": 3650.4
+      },
+      "ENVELOPE_r4_3obj_seed43 w=[0.65, 0.35, 0.0]": {
+        "total_waiting_vehicle_seconds": 107285.2,
+        "total_co2_incl_backlog_g": 192733.04087180377,
+        "throughput_veh_per_h": 3317.6
+      }
+    },
+    "600/250": {
+      "Fixed-time (catalogue phases, 42/41 s)": {
+        "total_waiting_vehicle_seconds": 22689.6,
+        "total_co2_incl_backlog_g": 71180.29363354635,
+        "throughput_veh_per_h": 3904.8
+      },
+      "ENVELOPE_r3_seed43 w=[0.0, 1.0]": {
+        "total_waiting_vehicle_seconds": 14978.4,
+        "total_co2_incl_backlog_g": 58384.40740528486,
+        "throughput_veh_per_h": 3852.0
+      },
+      "ENVELOPE_r3_seed42 w=[0.1, 0.9]": {
+        "total_waiting_vehicle_seconds": 15826.2,
+        "total_co2_incl_backlog_g": 58070.0953572861,
+        "throughput_veh_per_h": 3800.8
+      },
+      "ENVELOPE_r4_3obj_seed43 w=[0.65, 0.35, 0.0]": {
+        "total_waiting_vehicle_seconds": 84396.4,
+        "total_co2_incl_backlog_g": 154556.72437279133,
+        "throughput_veh_per_h": 3433.6
+      }
+    },
+    "600/400": {
+      "Fixed-time (catalogue phases, 42/41 s)": {
+        "total_waiting_vehicle_seconds": 38520.6,
+        "total_co2_incl_backlog_g": 98292.68365777312,
+        "throughput_veh_per_h": 4079.2
+      },
+      "ENVELOPE_r3_seed43 w=[0.0, 1.0]": {
+        "total_waiting_vehicle_seconds": 39397.4,
+        "total_co2_incl_backlog_g": 99069.79365773057,
+        "throughput_veh_per_h": 3946.4
+      },
+      "ENVELOPE_r3_seed42 w=[0.1, 0.9]": {
+        "total_waiting_vehicle_seconds": 36750.4,
+        "total_co2_incl_backlog_g": 93657.96692269178,
+        "throughput_veh_per_h": 4044.8
+      },
+      "ENVELOPE_r4_3obj_seed43 w=[0.65, 0.35, 0.0]": {
+        "total_waiting_vehicle_seconds": 126156.0,
+        "total_co2_incl_backlog_g": 217647.14376694692,
+        "throughput_veh_per_h": 3461.6
+      }
+    },
+    "600/550": {
+      "Fixed-time (catalogue phases, 42/41 s)": {
+        "total_waiting_vehicle_seconds": 72441.4,
+        "total_co2_incl_backlog_g": 150459.19894521154,
+        "throughput_veh_per_h": 4082.4
+      },
+      "ENVELOPE_r3_seed43 w=[0.0, 1.0]": {
+        "total_waiting_vehicle_seconds": 70854.2,
+        "total_co2_incl_backlog_g": 147587.43777841798,
+        "throughput_veh_per_h": 3988.0
+      },
+      "ENVELOPE_r3_seed42 w=[0.1, 0.9]": {
+        "total_waiting_vehicle_seconds": 68451.0,
+        "total_co2_incl_backlog_g": 142969.69007511588,
+        "throughput_veh_per_h": 4055.2
+      },
+      "ENVELOPE_r4_3obj_seed43 w=[0.65, 0.35, 0.0]": {
+        "total_waiting_vehicle_seconds": 159150.0,
+        "total_co2_incl_backlog_g": 266703.1028110817,
+        "throughput_veh_per_h": 3439.2
+      }
+    }
+  }
+}

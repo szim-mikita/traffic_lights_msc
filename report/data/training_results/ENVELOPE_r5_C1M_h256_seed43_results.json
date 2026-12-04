@@ -1,0 +1,109 @@
+{
+  "created_at_utc": "2026-12-02T09:37:23.869680+00:00",
+  "model_path": "weights/ENVELOPE_r5_C1M_h256_seed43.tar",
+  "environment": {
+    "class": "TrafficMORLEnv",
+    "traffic_light_id": "R3C2_C",
+    "simulation_time": 900,
+    "random_traffic": true,
+    "sumo_backend": "libsumo",
+    "count_insertion_backlog": true,
+    "observe_since_green": true,
+    "route_file": null,
+    "flow_range": [
+      100,
+      600
+    ],
+    "reward_components": [
+      "co2",
+      "queue_length"
+    ],
+    "reward_normalization": "scaled_sum",
+    "reward_scales": [
+      10000.0,
+      10.0
+    ],
+    "measure_during_transition": true,
+    "scenario_seeds": null,
+    "min_green_time": 5,
+    "state_penalty_threshold": 45.0,
+    "state_penalty_steepness": 0.1,
+    "actuated_max_green_time": 60
+  },
+  "training": {
+    "algorithm": "envelope",
+    "total_timesteps": 1000000,
+    "seed": 43,
+    "ref_point": [
+      -90000.0,
+      -90000.0
+    ],
+    "max_return": [
+      0.0,
+      0.0
+    ],
+    "learning_rate": 0.001,
+    "gamma": 0.99,
+    "batch_size": 128,
+    "hidden_dim": 256,
+    "epsilon_start": 1.0,
+    "epsilon_end": 0.05,
+    "epsilon_decay_steps": 333333,
+    "buffer_size": 100000,
+    "learning_starts": 1000,
+    "num_eval_weights_for_eval": 50,
+    "evaluation_weights": [
+      0.5,
+      0.5
+    ],
+    "actuated_exploration_probability": 0.0,
+    "random_phase_exploration_probability": 1.0,
+    "actuated_exploration_actions": 0,
+    "random_phase_exploration_actions": 209366
+  },
+  "evaluation": {
+    "episodes": 10,
+    "returns": [
+      [
+        -6201.570306181908,
+        -2960.3000010997057
+      ],
+      [
+        -8657.949228644371,
+        -4310.799988783896
+      ],
+      [
+        -3179.003669977188,
+        -1198.5000024214387
+      ],
+      [
+        -14071.417011082172,
+        -8002.800011493266
+      ],
+      [
+        -7770.493999063969,
+        -3952.4999960437417
+      ],
+      [
+        -9952.363864064217,
+        -5451.699995577335
+      ],
+      [
+        -10261.00660827756,
+        -5624.89999973774
+      ],
+      [
+        -8256.011283874512,
+        -4315.200009249151
+      ],
+      [
+        -11649.487234473228,
+        -6172.700012996793
+      ],
+      [
+        -5094.884382665157,
+        -2164.1000054478645
+      ]
+    ]
+  }
+}
