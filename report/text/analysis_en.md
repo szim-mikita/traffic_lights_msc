@@ -156,6 +156,17 @@ Fig. 7 now covers all rounds. R1 and R2 are available only for PCN (Envelope pri
 
 Fig. 8 summarises the outcome per trained model for all rounds R1–R6. Only R3 Envelope (2 of 3 seeds) is below fixed-time parity; R5C seed 43 is at parity. With identical configurations, the best-to-fixed-time waiting ratio varies between 0.84 and 1.26 (round 3), 1.02 and 1.52 (round 5C), and 1.10 and 4.0 (round 6). Conclusions about a configuration therefore require several training seeds. A single run, as is common in the traffic-RL literature, is not sufficient.
 
+### 3.9 24-hour test with a realistic daily profile (Fig. 15, Table 7)
+
+To see how the best controller behaves over a whole day, one 86 400 s simulation was run with a time-varying demand: a night lull (30-60 veh/h per lane), a morning rush hour at 08:00 (main road up to 600 veh/h per lane, inbound west approach heavier) and an evening rush hour at 17:00 (east approach heavier), side road up to 420 veh/h per lane (Fig. 15A). All three controllers received exactly the same 50 058 vehicles (traffic seed 2024): the native fixed-time program, the same plan restricted to catalogue phases, and Envelope R3 seed 43 with w = [0, 1]. The runner is `scripts/run_day_24h.py` (needs the code of branch `fix/morl-reward-and-evaluation`); it was run on the supervisor's machine.
+
+Result over the day (waiting incl. insertion backlog): native 424 veh·h, catalogue 811 veh·h, Envelope 723 veh·h; CO2 incl. idling backlog 4.0 t, 6.2 t and 5.8 t (Fig. 15C, Table 7). The learned controller is therefore 11 % better than the like-for-like catalogue fixed-time plan (27 % better in the morning peak, 15 % around midday, 11 % in the evening peak), but 71 % worse than the native program. Two findings explain this:
+
+* **Intergreen lost time.** The catalogue transitions (yellow, all-red, red-amber) last 5-7 s, the native ones 3-4 s. The native plan spends 7.8 % of the day in intergreen, the catalogue plan 12.6 % and Envelope 14.1 % (it also switches more often, up to 100 times per hour, Fig. 15F). In the saturated peaks this lost capacity dominates, so the agent's action set is handicapped against the native plan before any learning happens.
+* **Green split and night behaviour.** Envelope gives the main road (6 approach lanes) green only 28 % of the day, against 47 % for native. At night, with demand below the 100 veh/h training minimum, it holds the side road green for about two minutes while main-road vehicles queue (Fig. 15B, night window): waiting between 00:00 and 05:00 is 32 veh·h against 6 veh·h for native. This is out-of-distribution behaviour, not a property of the traffic.
+
+In all three runs queues exceed the approach capacity during both rush hours (large insertion backlog, side-road maximum waits above 1000 s), so this profile is at the upper edge of what the junction can carry. The native run reports 12 collisions (catalogue 0, Envelope 2), which should be checked before the native numbers are used in the thesis.
+
 ## 4. Threats to validity
 
 1. **Preference selection.** The best preference was selected on the same 10 evaluation seeds on which it is reported. The demand-grid replication on seeds 200–204 is independent and confirms the pattern. The headline −16 % should nevertheless be re-estimated with a validation/test split of traffic seeds.
@@ -200,4 +211,8 @@ Fig. 8 summarises the outcome per trained model for all rounds R1–R6. Only R3 
 | fig12_signal_timeline | Signal-state timelines of fixed-time, Envelope and PCN. |
 | fig13_signal_group_diagram | Signal-group (phase-change) diagram over time: for every movement of R3C2_C, when it is green, yellow, red-amber or red, for fixed-time, Envelope R3 seed 43 and PCN R3 seed 43 (first 300 s; `_full` = 900 s). Fixed-time and Envelope both make 6 phase changes in 300 s, but Envelope gives the side road longer greens and adapts the lengths; PCN makes 19 and often switches after a few seconds. |
 | fig14_junction_topology | Top view of the simulated junction R3C2_C drawn from the SUMO network: every signal group is named <approach>-<movement> (W/E = main road, 3 lanes; N/S = side road, 1 lane; T/R/L = through/right/left) with its SUMO link index, movements are coloured by the fixed-time phase that serves them (A = main-road green, B = side-road green; the N/S left turns are permissive), and the induction-loop detectors are marked. |
+| fig15_day24h_overview | 24-hour test: demand profile, queue, hourly waiting vs native, CO2 rate, hourly reward and phase changes for native fixed-time, catalogue fixed-time and Envelope R3 seed 43 (w = [0, 1]). |
+| fig15b_day24h_signals | 24-hour test: signal states and queues in three 10-minute windows (night, morning peak, evening peak). |
+| fig15c_day24h_cumulative | 24-hour test: cumulative waiting and CO2 over the day. |
+| table7_day24h | 24-hour test: hourly waiting and CO2 of the three controllers. |
 | table1–table6 | Rounds overview, best models, demand grid, fixed-time front, paired statistics, hyper-parameters (CSV / Markdown / LaTeX). |
