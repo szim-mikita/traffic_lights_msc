@@ -65,8 +65,8 @@ overview = [
     ("2b sweep", "Envelope", "co2 + queue", "100k", "6 configs", "hyper-parameters do not fix the stuck policy", "root cause: insertion backlog invisible"),
 ]
 for label, algo, obj, steps, nseeds, rnd, prefix, note in (
-    ("3", "Envelope", "co2 + queue (+backlog)", "300k", "3", "round3", "ENVELOPE_r3", "first configuration that beats fixed-time"),
-    ("3", "PCN", "co2 + queue (+backlog)", "300k", "3", "round3", "PCN_r3", "does not generalise from 8 training scenarios"),
+    ("3", "Envelope", "co2 + queue, incl. insertion backlog (vehicles waiting to enter)", "300k", "3", "round3", "ENVELOPE_r3", "first configuration that beats fixed-time"),
+    ("3", "PCN", "co2 + queue, incl. insertion backlog (vehicles waiting to enter)", "300k", "3", "round3", "PCN_r3", "does not generalise from 8 training scenarios"),
     ("4", "Envelope", "main wait + side max wait (+co2)", "300k", "3+3", "round4", "ENVELOPE_r4", "collapses to the two extremes"),
     ("5A", "Envelope", "co2 + queue, +since-green input", "300k", "2", "round5", "ENVELOPE_r5_A", "no gain"),
     ("5B", "Envelope", "same, 64 units", "1M", "2", "round5", "ENVELOPE_r5_B", "collapse after ~400k steps"),

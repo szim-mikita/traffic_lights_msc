@@ -8,7 +8,7 @@ English and Russian.
 |---|---|
 | `text/analysis_en.md` | Analysis and discussion (English), with figure captions |
 | `text/analysis_ru.md` | The same analysis in Russian |
-| `figures/` | 14 figures, each as PNG (300 dpi) and vector PDF |
+| `figures/` | 15 figures, each as PNG (300 dpi) and vector PDF |
 | `tables/` | 6 tables, each as CSV, Markdown and LaTeX (`\input{}`-ready) |
 | `scripts/` | One script per figure (`figNN_*.py`), `make_tables.py`, `make_all.py`, shared `common.py` |
 | `data/` | Compact copies of the experiment outputs the scripts read (see below) |
@@ -37,8 +37,8 @@ reward normalisation + observation history. "2x64" = two hidden layers of 64 neu
 | fig01_reward_bias | Old vs corrected reward vs SUMO ground truth | |
 | fig02_objective_correlation | Waiting / CO2 / throughput collinearity (round 3) | |
 | fig03_fixed_time_front | Fixed-time split family: main vs side road, CO2 per plan | |
-| fig04b_pareto_all_rounds | Policy families of R3, R5A-C and R6 vs fixed-time | yes |
-| fig04_round3_pareto | Round-3 Envelope and PCN policy families vs fixed-time | |
+| fig04b / fig04c | Heat map: every Envelope model x preference weight vs fixed-time (waiting / CO2) | yes |
+| fig04_round3_pareto | Round-3 Envelope and PCN policy families relative to fixed-time, with zoom | |
 | fig05_round4_main_side | Round-4 policies vs fixed-time front | |
 | fig06 / fig06b | Demand-grid heat maps (waiting / CO2) incl. replication on independent seeds | extended |
 | fig07_learning_curves | Training curves of all rounds R1-R6 | yes |

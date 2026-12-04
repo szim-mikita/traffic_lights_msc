@@ -101,7 +101,7 @@ With the CO₂ + queue objectives and the backlog counted, two of the three Enve
 | Envelope R3 seed 42 | 15 118 (−12.8 %) | 46.8 (−4.8 %) | 652 |
 | Envelope R3 seed 44 | 21 908 (+26.4 %) | 57.3 (+16.5 %) | 642 |
 
-For seeds 42 and 43, 6 of the 11 evaluated preferences are not dominated by fixed-time. PCN is far worse on every seed: its best points need 2.0–2.7× the fixed-time waiting. A plausible reason is that PCN was trained on 8 fixed traffic scenarios and does not generalise to new demand.
+For seeds 42 and 43, 6 of the 11 evaluated preferences are not dominated by fixed-time. Because the two objectives are collinear (§3.2), the policy family lies on a line, so Fig. 4 is drawn relative to fixed-time (fixed-time = origin) with a zoom around it, and Fig. 4b condenses all rounds into one heat map (model × preference weight). In that heat map only 12 of 154 model–preference combinations beat fixed-time, all of them R3 seeds 42/43 with w_CO₂ ≤ 0.5. PCN is far worse on every seed: its best points need 2.0–2.7× the fixed-time waiting. A plausible reason is that PCN was trained on 8 fixed traffic scenarios and does not generalise to new demand.
 
 ### 3.5 The result is preference- and seed-dependent (Fig. 9, Fig. 10, Table 5)
 
@@ -187,8 +187,9 @@ Fig. 8 summarises the outcome per trained model for all rounds R1–R6. Only R3 
 | fig01_reward_bias | The original per-action-average reward ranked "always switch" best although SUMO measured the largest queue for it; the per-second sum restores the correct ranking (one traffic seed). |
 | fig02_objective_correlation | Waiting, CO₂ and throughput of all round-3 policies are almost collinear (r = 0.993 and −0.938). |
 | fig03_fixed_time_front | Fixed-time plans built from catalogue phases: main- vs side-road trade-off (left) and CO₂ per plan (right). |
-| fig04b_pareto_all_rounds | Policy families of all Pareto-evaluated rounds (R3 Envelope and PCN, R5A, R5B, R5C, R6), each against its own fixed-time baseline. |
-| fig04_round3_pareto | Round-3 policy families vs native fixed-time: Envelope seeds 42 and 43 dominate it at queue-weighted preferences; PCN does not. |
+| fig04b_pareto_all_rounds | Heat map: change in waiting vs fixed-time for every trained Envelope model (R3, R5A–C, R6) at every preference weight; only 12 of 154 cells (all R3 seeds 42/43, w_CO₂ ≤ 0.5) are better than fixed-time. |
+| fig04c_pareto_all_rounds_co2 | The same heat map for CO₂. |
+| fig04_round3_pareto | Round-3 policy families relative to native fixed-time (origin), full view and zoom: Envelope seeds 42 and 43 dominate it at queue-weighted preferences; PCN does not. |
 | fig05_round4_main_side | Round 4: Envelope with main-/side-road objectives learns only the two extremes, all dominated by the fixed-time front. |
 | fig06 / fig06b | Relative waiting / CO₂ vs fixed-time across 16 demand states, including the replication on independent seeds. |
 | fig07_learning_curves | Training curves of all rounds R1–R6: steady learning (R3, R5C) vs collapse (R4, R5B, R6) and the stuck policy of R2b. |
