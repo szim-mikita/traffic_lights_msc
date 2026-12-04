@@ -48,6 +48,7 @@ reward normalisation + observation history. "2x64" = two hidden layers of 64 neu
 | fig11_demand_imbalance | Gain vs demand imbalance and load | yes |
 | fig12_signal_timeline | Signal-state timelines (fixed-time, Envelope, PCN) | yes |
 | fig13_signal_group_diagram (+ _full) | Signal-group diagram: green/yellow/red of every movement over time, first 300 s (full: 900 s) | yes |
+| fig14_junction_topology | Top view of junction R3C2_C from the SUMO network: named signal groups (W/E/N/S + T/R/L, SUMO link index), movements coloured by phase, detectors | yes |
 
 ## Data provenance
 
@@ -67,3 +68,5 @@ The code that produced these outputs (corrected reward, insertion backlog, catal
 baseline, Pareto and demand-grid evaluation) lives on `fix/morl-reward-and-evaluation`; the
 round-6 changes and the ablation runner on `exp/smdp-normalized-history`. The methodology write-up
 (HU/EN/RU, LaTeX + PDF) is in `docs/methodology/` on the fix branch.
+
+`data/network/` holds a copy of the SUMO network and detector files (sumo_files/AI_agens_konyvtar/) used by fig14.

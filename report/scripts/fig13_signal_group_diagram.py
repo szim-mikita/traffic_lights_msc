@@ -10,7 +10,8 @@ the round-3 PCN (seed 43).
 
 Signal groups are taken from the SUMO link indices of R3C2_C
 (sumo_files/AI_agens_konyvtar/mega_catalogue_final.net.xml); lanes of one movement
-always share a state, so the first link index of each group is plotted.
+always share a state, so the first link index of each group is plotted. Group names
+(W-T, N-L, ...) are the same as in fig14_junction_topology.
 
 Also writes fig13_signal_group_diagram_full (the whole 900 s episode).
 """
@@ -21,16 +22,16 @@ from common import DATA, load_json, plt, save
 
 # (label, link index) - main road first, then side road
 GROUPS = [
-    ("W main, through", 12),
-    ("W main, right", 11),
-    ("E main, through", 4),
-    ("E main, right", 3),
-    ("N side, through", 1),
-    ("N side, right", 0),
-    ("N side, left", 2),
-    ("S side, through", 9),
-    ("S side, right", 8),
-    ("S side, left", 10),
+    ("W-T: W main, through", 12),
+    ("W-R: W main, right", 11),
+    ("E-T: E main, through", 4),
+    ("E-R: E main, right", 3),
+    ("N-T: N side, through", 1),
+    ("N-R: N side, right", 0),
+    ("N-L: N side, left", 2),
+    ("S-T: S side, through", 9),
+    ("S-R: S side, right", 8),
+    ("S-L: S side, left", 10),
 ]
 COLOURS = {
     "G": "#008a17",   # protected green
