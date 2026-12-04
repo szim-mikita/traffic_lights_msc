@@ -117,6 +117,16 @@ A táblázatokban és ábrákon egy pont jellemzően 10--20 forgalmi seed átlag
 \subsection{Infrastruktúra}
 A \code{--sumo-backend libsumo} kapcsoló a SUMO-t a Python-folyamaton belül futtatja. Az eredmény a TraCI-éval azonos, a futás kb. 15--25-ször gyorsabb. Az élő követéshez minden epizód egy JSONL-sorba kerül (\code{tools/watch\_runs.py} terminálnézet), és opcionálisan W\&B-be (\code{--wandb}).
 
+\subsection{A csomópont és a jelzőcsoportok}
+Minden kísérlet egyetlen csomóponton, az \code{R3C2\_C}-n fut (\ref{fig:junction}.~ábra): egy háromsávos főutat (nyugati és keleti ág) keresztez egy egysávos mellékút (északi és déli ág). Minden vezérelt irány egy jelzőcsoport, neve \textit{ág--irány} (W/E/N/S; T = egyenes, R = jobbra, L = balra); a zárójelben lévő szám a SUMO-linkindex, vagyis a pozíció a jelzésállapot-sztringben. A natív fixidős programnak két zöldje van: A fázis a főútnak (42\,s), B fázis a mellékútnak (41\,s); ebben a mellékúti balra kanyarodás feltételes, elsőbbséget kell adnia. Az indukciós hurkok 25--31\,m-re vannak a stopvonal előtt; foglaltságuk, járműszámuk és sebességük az ágens megfigyelése.
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=0.62\linewidth]{junction_topology.png}
+\caption{Az R3C2\_C csomópont felülnézete a SUMO-hálózatból rajzolva: elnevezett jelzőcsoportok SUMO-linkindexszel, az irányok a kiszolgáló fixidős fázis színével, valamint a detektorok.}
+\label{fig:junction}
+\end{figure}
+
 \section{Eredmények}
 \begin{table}[H]
 \centering\small
@@ -128,7 +138,7 @@ Kör & Beállítás & Eredmény a fixidőshöz képest \\
 2 & PCN és Envelope, 300\,000 lépés, aktuált felfedezés nélkül & rosszabb; a PCN túl sokat vált (71--85 váltás/900\,s), az Envelope soha nem vált \\
 3 & + beszúrási sor a célokban & Envelope 2/3 seeden jobb: legjobb pont $-16\%$ várakozás, $-4\%$ CO$_2$; PCN rosszabb \\
 4 & főút vs.\ mellékút célok & az Envelope csak a két szélsőséget („mindig főút”/„mindig mellékút”) találja meg \\
-5 & + „idő a legutóbbi zöld óta” bemenet; 300k (és 1M, 256 neuron, folyamatban) & nem jobb: 2 seed legjobb pontja 19\,934 és 31\,376 jármű$\cdot$s (fixidős: 18\,408) \\
+5 & + „idő a legutóbbi zöld óta” bemenet; 300k, 2$\times$64 neuron (5A), 1M lépés 2$\times$64 (5B) és 2$\times$256 (5C) neuronnal & nem jobb: 5A legjobb 19\,934 jármű$\cdot$s (fixidős: 18\,408); 5B kb.\ 400k lépés után összeomlik; 5C seed 43 a fixidőssel egyenértékű (legjobb/fixidős 1,02) \\
 6 & + szemi-Markov diszkont, normalizálás, előzmény, hosszabb felfedezés (külön ágon, 5 seed) & nem jobb: legjobb 20\,326; 2/5 seed beragad \\
 \bottomrule
 \end{tabularx}
@@ -195,9 +205,48 @@ Tanítási seed & Várakozás (jármű$\cdot$s) & CO$_2$ (kg) & Áteresztés (j/
 
 \textbf{Következtetés.} A négy változtatás együtt nem javított; a 6. kör átlagosan rosszabb, mint a 3. kör. A legfontosabb tanulság, hogy a fő probléma a tanulás \emph{instabilitása}: azonos beállítás mellett a seedek között többszörös a különbség, és egyes futások egyetlen fázisba ragadnak. Mivel a négy változtatás együtt futott, a hatásuk nem választható szét. Ezért készült egy ablációs vizsgálat (\code{tools/ablation.py} az \code{exp/smdp-normalized-history} ágon): a 3. körös alapbeállítást és minden változtatást külön-külön, illetve együtt tanítja, beállításonként több seeddel, majd összesíti a legjobb pontokat a fixidőshöz képest. A beragadás ellen a következő lépés a legjobb checkpoint kiválasztása validációs seedeken, valamint lassabb célháló-frissítés és kisebb tanulási ráta.
 
+\section{24 órás tesztek időben változó forgalommal}
+A tanítás és a Pareto-kiértékelés 900\,s-os, állandó keresletű epizódokat használ. Hogy a vezérlést egy valószerű napon is lássuk, egy külön futtató (\code{tools/day\_24h.py}) 86\,400\,s-ot szimulál időben változó kereslettel, és pontosan ugyanazokkal a járművekkel három vezérlést hasonlít össze: a natív fixidős programot, a csak katalógusfázisokat használó fixidős tervet (az egyenértékű alapvonal: ugyanazok a fázisok és átmenetek, mint az ágensnél), valamint a 3. kör Envelope-ját (tanítási seed 43, preferencia $w = [0, 1]$).
+
+\textbf{Kereslet.} Egy tipikus hétköznap óránkénti profilját (éjszakai mélypont, reggeli csúcs 8:00-kor, esti csúcs 17:00-kor) lineárisan interpoláljuk, így a kereslet folyamatosan változik. Egy ingázási tényező reggel a nyugati (befelé tartó), este a keleti ágat terheli jobban. Az érkezések sávonként inhomogén Poisson-folyamatot követnek (ritkítással generálva), éjjel legalább 30\,jármű/óra/sáv. Két szcenárió futott (forgalmi seed 2024):
+\begin{itemize}
+\item \textbf{Kiegyensúlyozott}: csúcsban a főút legfeljebb 600, a mellékút legfeljebb 420\,jármű/óra/sáv (50\,058 jármű);
+\item \textbf{Kiegyensúlyozatlan} (\code{--scenario unbalanced}): ugyanaz a főút, a mellékút egész nap legfeljebb 150\,jármű/óra/sáv, így a főút és a mellékút közti különbség a csúcsban a legnagyobb (45\,087 jármű).
+\end{itemize}
+A futtató másodpercenként naplózza a jelzésállapotot, az ágankénti álló járműveket, a beszúrási sort, a CO$_2$-t (a várakozó beszúrási sor alapjárati kibocsátásával) és a beérkezéseket, döntésenként pedig a jutalomvektort.
+
+\begin{table}[H]
+\centering\small
+\begin{tabular}{llrrr}
+\toprule
+Szcenárió & Időszak & Fixidős (katalógus) & Fixidős (natív) & Envelope \\
+\midrule
+Kiegyensúlyozott & egész nap & 811 & 424 & 723 ($-11\%$) \\
+Kiegyensúlyozott & 6:00--20:00 & 784 & 400 & 653 ($-17\%$) \\
+Kiegyensúlyozatlan & egész nap & 178 & 150 & 185 ($+4\%$) \\
+Kiegyensúlyozatlan & 6:00--20:00 & 152 & 128 & 116 ($-24\%$) \\
+\bottomrule
+\end{tabular}
+\caption{24 órás tesztek: teljes várakozási idő a beszúrási sorral együtt (jármű$\cdot$óra). A százalék az Envelope eltérése a katalógusfázisos fixidős tervhez képest.}
+\end{table}
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=0.9\linewidth]{day24h_unbalanced_overview.png}
+\caption{Kiegyensúlyozatlan 24 órás teszt: kereslet, sorhossz, óránkénti várakozás (logaritmikus skála), CO$_2$, jutalom és fázisváltások a katalógusfázisos fixidős tervnél és az Envelope-nál.}
+\end{figure}
+
+\textbf{Megállapítások.}
+\begin{itemize}
+\item Nappali forgalomban az Envelope jobb az egyenértékű fixidős tervnél: 6:00 és 20:00 között 17\%-kal (kiegyensúlyozott) és 24\%-kal (kiegyensúlyozatlan). Kiegyensúlyozatlan keresletnél ebben az időszakban a natív programot is veri ($-9\%$), ami kiegyensúlyozott keresletnél egyszer sem sikerült.
+\item Éjjel, a tanítási minimum (100\,jármű/óra) alatt 6--8 járműves sort tart ott, ahol a fixidősnél 1--2 jármű áll (a kiegyensúlyozatlan tesztben 0:00 és 6:00 között $+251\%$ várakozás). Ez a tanítási eloszláson kívüli viselkedés a kiegyensúlyozatlan szcenárióban a teljes napi nyereséget elviszi. Éjszakai visszakapcsolás fixidősre, vagy kb.\ 30\,jármű/óráig lemenő kereslettel végzett tanítás megszüntetné.
+\item A telített kiegyensúlyozott csúcsban a natív program jóval jobb mindkét katalógusalapú vezérlésnél. Átmenetei 3--4\,s-osak, a katalógusé 5--7\,s; a natív terv a nap 7,8\%-át tölti átmenetben, a katalógusos 12,6\%-át, az Envelope 14,1\%-át. Az ágens akciókészlete tehát telítettségnél kapacitáshátránnyal indul; a rövidebb katalógusátmenetek a katalógus tervezési kérdése, nem a tanulásé.
+\item A kiegyensúlyozott szcenárió natív futása 12 ütközést jelzett (katalógus 0, Envelope 2); ezt meg kell vizsgálni, mielőtt a natív számokat felhasználjuk.
+\end{itemize}
+
 \section{Nyitott kérdések}
 \begin{itemize}
-\item \textbf{Időben változó forgalom.} Az epizódon belül a kereslet most állandó, ami a fixidős tervnek kedvez. Csúcsidős vagy változó irányarányú profil jobban mutatná az adaptivitás értékét.
+\item \textbf{Kis forgalom.} A 24 órás tesztek szerint a tanult vezérlés a tanítási tartománya alatt (éjszakai forgalom) rosszul működik. Egész napos alkalmazás előtt kb.\ 30\,jármű/óra/sávig lemenő kereslettel kell tanítani, vagy visszakapcsolási szabály kell.
 \item \textbf{Felfedezés.} A főút/mellékút céloknál az ágens nem találja meg a ciklikus politikákat. Lehetséges irány a sűrűbb mellékúti cél (minden 60\,s feletti várakozás büntetése), illetve a PCN előtöltése fixidős epizódokkal.
 \item \textbf{Seed-függés.} Az eredmények erősen függenek a tanítási seedtől, ezért a dolgozatban legalább 3--5 seed és a szórás közlése szükséges.
 \end{itemize}
@@ -214,6 +263,8 @@ python tools/pareto_front.py runs/<datum>/<futás>_results.json \
 python tools/fixed_split_baseline.py --sumo-backend libsumo
 python tools/traffic_states.py \
   --policy runs/<datum>/<futás>_results.json:0,1 --sumo-backend libsumo
+python tools/day_24h.py --results runs/<date>/<run>_results.json \
+  --weights weights/<run>.tar --scenario unbalanced --out runs/day24h_unbalanced
 \end{verbatim}
 Ablációs vizsgálat (az \code{exp/smdp-normalized-history} ágon):
 \begin{verbatim}
