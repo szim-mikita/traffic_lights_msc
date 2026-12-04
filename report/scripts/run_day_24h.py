@@ -17,6 +17,9 @@ checkpoint ``weights/ENVELOPE_r3_seed43.tar``; pass that checkout with --code.
         --results experiments/2026-12-01/ENVELOPE_r3_seed43_results.json \
         --weights experiments/2026-12-01/weights/ENVELOPE_r3_seed43.tar
 
+Scenarios: --scenario balanced (default, data/day24h) or unbalanced (main road 600 veh/h per
+lane at the peaks, side road at most 150 veh/h per lane all day; data/day24h_unbalanced).
+
 Output: report/data/day24h/<policy>.csv.gz (per-second log),
 <policy>_decisions.csv.gz (per-decision rewards), demand_profile.csv, summary.json.
 """
@@ -43,6 +46,7 @@ HOURLY = [0.10, 0.07, 0.05, 0.05, 0.08, 0.20, 0.50, 0.90, 1.00, 0.75, 0.60, 0.60
 MAIN_PEAK = 600     # veh/h per main-road lane at the peak (top of the training range 100-600)
 SIDE_PEAK = 420     # veh/h per side-road lane at the peak
 FLOOR = 30          # veh/h per lane, minimum at night
+SIDE_CAP = 1.0      # cap of the side-road demand factor (1 = side road has rush hours too)
 
 
 def factor(t: float) -> float:
@@ -69,8 +73,14 @@ def direction_bias(edge: str, t: float) -> float:
 
 def lane_rate(edge: str, t: float) -> float:
     """Arrival rate in veh/h for one incoming lane of ``edge`` at time t."""
-    peak = MAIN_PEAK if "main" in edge else SIDE_PEAK
-    return max(FLOOR, peak * factor(t) * direction_bias(edge, t))
+    if "main" in edge:
+        peak, f = MAIN_PEAK, factor(t)
+    else:
+        peak = SIDE_PEAK
+        # 'unbalanced' scenario: the side road does not have a rush hour of its own,
+        # it stays at an off-peak level, so the main/side difference is largest at the peaks
+        f = min(factor(t), SIDE_CAP) if SIDE_CAP < 1 else factor(t)
+    return max(FLOOR, peak * f * direction_bias(edge, t))
 
 
 def demand_profile() -> pd.DataFrame:
@@ -121,9 +131,14 @@ def main() -> None:
     ap.add_argument("--seed", type=int, default=2024)
     ap.add_argument("--duration", type=int, default=DAY, help="seconds to simulate (smoke tests)")
     ap.add_argument("--out", type=Path, default=OUT)
+    ap.add_argument("--scenario", choices=["balanced", "unbalanced"], default="balanced",
+                    help="balanced: side peak 420 veh/h/lane; unbalanced: main peak 600, side capped at 150")
     ap.add_argument("--policy", action="append", default=None,
                     help="native | catalogue | envelope:<w_co2>,<w_queue> (repeatable)")
     args = ap.parse_args()
+    global SIDE_PEAK, SIDE_CAP
+    if args.scenario == "unbalanced":
+        SIDE_PEAK, SIDE_CAP = 250, 0.6   # side road: at most 150 veh/h per lane all day
     policies = args.policy or ["native", "catalogue", "envelope:0,1"]
 
     sys.path.insert(0, str(args.code.resolve()))

@@ -169,6 +169,12 @@ Fig. 15, 15b, 15c and Table 7 compare Envelope only with the catalogue-phase fix
 
 In all three runs queues exceed the approach capacity during both rush hours (large insertion backlog, side-road maximum waits above 1000 s), so this profile is at the upper edge of what the junction can carry. The native run reports 12 collisions (catalogue 0, Envelope 2), which should be checked before the native numbers are used in the thesis.
 
+### 3.10 24-hour test with unbalanced demand (Fig. 16, Table 8)
+
+The second daily profile keeps the main-road rush hours (up to 600 veh/h per lane at 08:00 and 17:00) but gives the side road no rush hour: it stays at or below 150 veh/h per lane all day, so the main/side difference is largest at the peaks (Fig. 16A; 45 087 vehicles, seed 2024, `run_day_24h.py --scenario unbalanced`). The junction is not saturated in this scenario: queues stay below about 20 vehicles.
+
+Between 06:00 and 20:00 Envelope R3 seed 43 (w = [0, 1]) waits 24 % less than the catalogue-phase fixed-time plan (116 vs 152 veh·h; CO2 −10 %), with the largest gains in the rush hours (−26 % 06:00-10:00, −28 % 16:00-20:00). In these hours it is also 9 % better than the native fixed-time program (128 veh·h), which it never beat in the balanced profile. At night, however, it keeps a queue of 6-8 vehicles where fixed-time has 1-2 (+251 % between 00:00 and 06:00, +110 % between 20:00 and 24:00), so over the whole day it ends 4 % worse than catalogue fixed-time (185 vs 178 veh·h, CO2 +4 %) and 23 % worse than native (150 veh·h). This confirms Section 3.6: the learned controller pays off when demand is unbalanced and inside its training range, and fails at the low night demand it never saw. A simple night fallback to fixed-time (or training with demand down to ~30 veh/h) would turn the daytime gain into a daily gain.
+
 ## 4. Threats to validity
 
 1. **Preference selection.** The best preference was selected on the same 10 evaluation seeds on which it is reported. The demand-grid replication on seeds 200–204 is independent and confirms the pattern. The headline −16 % should nevertheless be re-estimated with a validation/test split of traffic seeds.
@@ -217,4 +223,6 @@ In all three runs queues exceed the approach capacity during both rush hours (la
 | fig15b_day24h_signals | 24-hour test: signal states and queues in three 10-minute windows (night, morning peak, evening peak). |
 | fig15c_day24h_cumulative | 24-hour test: cumulative waiting and CO2 over the day. |
 | table7_day24h | 24-hour test: hourly waiting and CO2 of the three controllers. |
+| fig16_day24h_unbalanced_overview, fig16b, fig16c | 24-hour test with unbalanced demand (main-road rush hours, side road at most 150 veh/h per lane): same panels as Fig. 15. |
+| table8_day24h_unbalanced | Unbalanced 24-hour test: hourly waiting and CO2 of catalogue-phase fixed-time and Envelope. |
 | table1–table6 | Rounds overview, best models, demand grid, fixed-time front, paired statistics, hyper-parameters (CSV / Markdown / LaTeX). |

@@ -1,4 +1,4 @@
-**24-hour test, Envelope R3 seed 43 vs catalogue-phase fixed-time, hourly totals (waiting incl. insertion backlog; CO2 incl. idling backlog)**
+**24-hour test (balanced demand), Envelope R3 seed 43 vs catalogue-phase fixed-time, hourly totals (waiting incl. insertion backlog; CO2 incl. idling backlog)**
 
 | hour | waiting fixed-time (veh·h) | CO2 fixed-time (kg) | waiting Envelope (veh·h) | CO2 Envelope (kg) | Envelope vs fixed-time waiting | Envelope vs fixed-time CO2 |
 |---|---|---|---|---|---|---|

@@ -50,6 +50,7 @@ reward normalisation + observation history. "2x64" = two hidden layers of 64 neu
 | fig13_signal_group_diagram (+ _full) | Signal-group diagram: green/yellow/red of every movement over time, first 300 s (full: 900 s) | yes |
 | fig14_junction_topology | Top view of junction R3C2_C from the SUMO network: named signal groups (W/E/N/S + T/R/L, SUMO link index), movements coloured by phase, detectors | yes |
 | fig15_day24h_overview, fig15b, fig15c (+ table7) | 24-hour test with a realistic daily demand profile: catalogue-phase fixed-time vs Envelope R3 seed 43 (data: data/day24h, runner: scripts/run_day_24h.py) | yes |
+| fig16_day24h_unbalanced_overview, fig16b, fig16c (+ table8) | 24-hour test with unbalanced demand (side road at most 150 veh/h per lane): catalogue-phase fixed-time vs Envelope R3 seed 43 (data: data/day24h_unbalanced) | yes |
 
 ## Data provenance
 
