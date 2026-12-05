@@ -1,0 +1,80 @@
+\begin{thebibliography}{13}
+\providecommand{\natexlab}[1]{#1}
+\providecommand{\url}[1]{\texttt{#1}}
+\expandafter\ifx\csname urlstyle\endcsname\relax
+  \providecommand{\doi}[1]{doi: #1}\else
+  \providecommand{\doi}{doi: \begingroup \urlstyle{rm}\Url}\fi
+
+\bibitem[Abels et~al.(2019)Abels, Roijers, Now{\'e}, and Lenaerts]{abels2019dynamic}
+Axel Abels, Diederik~M. Roijers, Ann Now{\'e}, and Tom Lenaerts.
+\newblock Dynamic weights in multi-objective deep reinforcement learning.
+\newblock In \emph{Proceedings of the 18th International Conference on Autonomous Agents and MultiAgent Systems (AAMAS 2019)}, pages 1077--1085, 2019.
+
+\bibitem[Alegre et~al.(2023{\natexlab{a}})Alegre, Bazzan, da~Silva, Roijers, Now{\'e}, and R{\"o}pke]{alegre2023morlbaselines}
+Lucas~N. Alegre, Ana L.~C. Bazzan, Bruno~C. da~Silva, Diederik~M. Roijers, Ann Now{\'e}, and Willem R{\"o}pke.
+\newblock Morl-baselines: A library for multi-objective reinforcement learning.
+\newblock \emph{arXiv preprint arXiv:2307.02557}, 2023{\natexlab{a}}.
+\newblock \doi{10.48550/arXiv.2307.02557}.
+
+\bibitem[Alegre et~al.(2023{\natexlab{b}})Alegre, R{\"o}pke, Roijers, Now{\'e}, and Bazzan]{alegre2023mogymnasium}
+Lucas~N. Alegre, Willem R{\"o}pke, Diederik~M. Roijers, Ann Now{\'e}, and Ana L.~C. Bazzan.
+\newblock mo-gymnasium: A library for multi-objective reinforcement learning.
+\newblock \url{https://github.com/LucasAlegre/mo-gymnasium}, 2023{\natexlab{b}}.
+\newblock Version 1.3.2.
+
+\bibitem[Hayes et~al.(2022)Hayes, R{\aa}dstro{\"o}m, Roijers, Howley, Mannion, Dazeley, Coffey, and Perez-Ossa]{hayes2022practical}
+Conor~F. Hayes, Mathias R{\aa}dstro{\"o}m, Diederik~M. Roijers, Abhishek Howley, Patrick Mannion, Richard Dazeley, Adam Coffey, and Enrique Perez-Ossa.
+\newblock A practical guide to multi-objective reinforcement learning and planning.
+\newblock \emph{Autonomous Agents and Multi-Agent Systems}, 36\penalty0 (1):\penalty0 26, 2022.
+\newblock \doi{10.1007/s10458-022-09552-y}.
+
+\bibitem[Kali and Szimonenko(2025)]{kali2025aperiodic}
+Norbert Kali and Mikita Szimonenko.
+\newblock Generation of an aperiodic signal light program using artificial intelligence methods.
+\newblock Unpublished project laboratory report, Budapest University of Technology and Economics, 2025.
+
+\bibitem[Mnih et~al.(2015)Mnih, Kavukcuoglu, Silver, Rusu, Veness, Bellemare, Graves, Riedmiller, Fidjeland, Ostrovski, Petersen, Beattie, Sadik, Antonoglou, King, Kumaran, Wierstra, Legg, and Hassabis]{mnih2015human}
+Volodymyr Mnih, Koray Kavukcuoglu, David Silver, Andrei~A. Rusu, Joel Veness, Marc~G. Bellemare, Alex Graves, Martin Riedmiller, Andreas~K. Fidjeland, Georg Ostrovski, Stig Petersen, Charles Beattie, Amir Sadik, Ioannis Antonoglou, Helen King, Dharshan Kumaran, Daan Wierstra, Shane Legg, and Demis Hassabis.
+\newblock Human-level control through deep reinforcement learning.
+\newblock \emph{Nature}, 518:\penalty0 529--533, 2015.
+\newblock \doi{10.1038/nature14236}.
+
+\bibitem[Reymond et~al.(2023)Reymond, Ropke, Roijers, Oliehoek, and Now{\'e}]{reymond2023pareto}
+Mathieu Reymond, Willem Ropke, Diederik~M. Roijers, Frans~A. Oliehoek, and Ann Now{\'e}.
+\newblock Pareto conditioned networks.
+\newblock In \emph{Proceedings of the 22nd International Conference on Autonomous Agents and MultiAgent Systems (AAMAS 2023)}, pages 1586--1594, 2023.
+
+\bibitem[Roijers and Whiteson(2017)]{roijers2017multi}
+Diederik~M. Roijers and Shimon Whiteson.
+\newblock \emph{Multi-Objective Decision Making}.
+\newblock Synthesis Lectures on Artificial Intelligence and Machine Learning. Morgan \& Claypool Publishers, 2017.
+\newblock \doi{10.2200/S00765ED1V01Y201704AIM032}.
+
+\bibitem[Sutton and Barto(2018)]{sutton2018reinforcement}
+Richard~S. Sutton and Andrew~G. Barto.
+\newblock \emph{Reinforcement Learning: An Introduction}.
+\newblock MIT Press, 2 edition, 2018.
+
+\bibitem[van Hasselt(2010)]{hasselt2010double}
+Hado van Hasselt.
+\newblock Double q-learning.
+\newblock In \emph{Advances in Neural Information Processing Systems 23 (NeurIPS 2010)}, pages 2613--2621, 2010.
+
+\bibitem[van Hasselt et~al.(2016)van Hasselt, Guez, and Silver]{hasselt2016deep}
+Hado van Hasselt, Arthur Guez, and David Silver.
+\newblock Deep reinforcement learning with double q-learning.
+\newblock In \emph{Proceedings of the 30th AAAI Conference on Artificial Intelligence (AAAI 2016)}, pages 2094--2100, 2016.
+\newblock \doi{10.1609/aaai.v30i5.11513}.
+
+\bibitem[Wágner et~al.(2025)Wágner, Varga, and Tettamanti]{wagner2025bringing}
+Tamás Wágner, István Varga, and Tamás Tettamanti.
+\newblock Bringing {AI} to the {PLCs}: Realization of artificial intelligence based traffic light control.
+\newblock In \emph{2025 11th International Conference on Control, Decision and Information Technologies (CoDIT)}, pages 2352--2357, Split, Croatia, July 2025. IEEE.
+\newblock \doi{10.1109/CoDIT66093.2025.11321789}.
+
+\bibitem[Yang et~al.(2019)Yang, Sun, and Narasimhan]{yang2019generalized}
+Runyu Yang, Xingyu Sun, and Vaishnavh Narasimhan.
+\newblock A generalized algorithm for multi-objective reinforcement learning and policy adaptation.
+\newblock In \emph{Advances in Neural Information Processing Systems 32 (NeurIPS 2019)}, 2019.
+
+\end{thebibliography}

@@ -1,0 +1,200 @@
+\chapter{Results}
+
+In this chapter we present the results of our experiments, the conclusions we drew, and the promising directions of future work.
+
+\FloatBarrier
+\section{Experimental Setup}
+
+The experiments are all run on the same junction simulated with SUMO. The main setup decisions are:
+\begin{itemize}
+    \item \textbf{Episodes and demand:} Each episode is 900 seconds. Demand is constant within an episode, with 100--600 vehicles per hour on each of the lanes.
+    \item \textbf{Models:} We compare Envelope Q-learning, conditioned on an objective-preference vector, and Pareto-Conditioned Networks (PCN), conditioned on a desired return and horizon.
+    \item \textbf{Training:} Training runs use seeds from 42 to 46 and have different number of environment steps (typically 300k or 1M), rather than a fixed number of episodes. Envelope model labels such as 2x64 and 2x256 refer to its two hidden layers and the number of neurons in them, which we also refer to as units.
+    \item \textbf{Baselines and measures:} Results are compared to fixed phase plans. The first 2 rounds were evaluated next to the SUMO native traffic light program, which in later rounds was changed, as it uses phases not permitted by the Hungarian traffic light regulations, and thus not used by our RL solutions. Stariting from round 3, trained RL agents and the fixed phase plan operate on the same compliant set of phases.
+\end{itemize}
+
+Table \ref{tab:table1_rounds_overview} summarizes the round setups, trained models, and their configurations, as well as some short notes on their performance.
+
+\begin{table}[htbp]
+\centering
+\caption{Overview of the experimental rounds}
+\label{tab:table1_rounds_overview}
+\resizebox{\textwidth}{!}{%
+\begin{tabular}{|llllll|}
+\hline
+Round & Algorithm & Objectives / change & Steps & Seeds & Best/fixed waiting ratio (median) \\
+\hline
+1 pilot & PCN, Envelope & co2 + queue (old KPIs) & 30k & 1 & $\approx$2.0 \\
+2 long & PCN, Envelope & co2 + queue (old KPIs) & 300k & 3 & worse than fixed-time \\
+2b sweep & Envelope & co2 + queue & 100k & 6 configs & stuck policy \\
+3 & Envelope & co2 + queue, incl. insertion backlog & 300k & 3 & 0.84 (0.87) \\
+3 & PCN & co2 + queue, incl. insertion backlog & 300k & 3 & 2.05 (2.27) \\
+4 & Envelope & main wait + side max wait (+co2) & 300k & 3+3 & no preference beats fixed-time front \\
+5A & Envelope & co2 + queue, +since-green input & 300k & 2 & 1.08 (1.39) \\
+5B & Envelope & same, 64 units & 1M & 2 & 3.99 (4.01) \\
+5C & Envelope & same, 256 units & 1M & 2 & 1.02 (1.27) \\
+6 & Envelope & SMDP discount + normalisation + history & 300k & 5 & 1.10 (1.31) \\
+\hline
+\end{tabular}%
+}
+\end{table}
+
+In the pilot round, PCN selected the SUMO-actuated action 94\% of the time. This action was also overrepresented during exploration, accounting for 75\% of exploratory actions, and the resulting waiting time was about twice the fixed phase plan baseline. In round 2, after removing actuated exploration and extending training to 300k steps, PCN switched too often (71--85 phase changes per 900-second episode), while Envelope never switched. All of the Envelope hyperparameter variants led to the model getting stuck, indicating that the issue was more likely to be with the objective.
+
+Round 3 first considered the insertion backlog as one of the objectives; it was the first configuration in which learned policies beat fixed-time, and overall the most promising and producing the most interesting results. Envelope achieved a best-to-baseline waiting ratio of 0.84 (median 0.87), while PCN provided no improvement. Round 4 tested main-road versus side-road waiting objectives. Envelope learned only the two extreme policies. In Round 5, adding since-green inputs gave no improvement in Round 5A. The 64-unit network trained for 1M steps collapsed in Round 5B, whereas the 256-unit network in Round 5C could only produce one seed comparable to the fixed phase plan. Finally, Round 6 added semi-Markov discounting, reward normalisation, a four-step observation history, and longer exploration. It did not improve performance, and two out of five seeds collapsed.
+
+
+\FloatBarrier
+\section{General Comparison}
+
+This section presents several plots comparing the training and evaluation results of the experimental rounds introduced in the previous section.
+
+Figure 5.1 shows the learning curves of the Envelope and PCN models agains waiting time per trainign episode, while Figure 5.2 and 5.3 show the Pareto comparisons across all rounds, conditioned on the preference weight and illustrating the relative performance improvement or degradation compared to the fixed phase plan.
+
+We can generally observe that the only experiments handling the problem comparably or at times better than the fixed phase plan are the Envelope models trained in rounds 3 and 5, which included the insertion backlog. We are going to take a closer look at them in the next sections of this chapter.
+
+\clearpage
+\begin{figure}[p]
+\centering
+\includegraphics[width=1\textwidth,height=0.78\textheight,keepaspectratio]{figures/fig07_learning_curves.png}
+\caption{Learning curves across the experiment rounds.}
+\end{figure}
+\clearpage
+
+\begin{figure}[p]
+\centering
+\includegraphics[width=1\textwidth,height=0.34\textheight,keepaspectratio]{figures/fig04b_pareto_all_rounds.png}
+\caption{Pareto comparison across all rounds.}
+\par\vspace{0.5em}
+\includegraphics[width=1\textwidth,height=0.34\textheight,keepaspectratio]{figures/fig04c_pareto_all_rounds_co2.png}
+\caption{Pareto comparison by CO$_2$ objective.}
+\end{figure}
+\clearpage
+
+\FloatBarrier
+\subsection{A Closer Look at Some Results}
+
+Here we present some results related to a selected set of experiments. We include here rounds 3 and 5 as the most promising, and we also include PCL results from round 3 in some of the plots to have a side-by-side comparison with Envelope in equivalent settings.
+
+Table \ref{tab:table6_hyperparameters} features the training hyperparameters of the models discussed int this section. Figure 5.4 and 5.5 show relative performance of the Envelope models from round 3 and 5 against fixed phase plan. Here the x-axis represents the traffic on the main road, while the y-axis represents the side-road flow. 
+
+We would like to point out that the Envelope model shows superior performance in both waiting time and CO$_2$ emissions in traffic situations with greater imbalance between traffic flows. Moreover, models trained in round 3 perform comparable to fixed phase plan on heavy traffic. The only area in which all models perform worse than baseline is low traffic, which is expected. 
+
+\begin{table}[htbp]
+\centering
+\scriptsize
+\caption{Training configuration of the key models}
+\label{tab:table6_hyperparameters}
+\resizebox{\textwidth}{!}{%
+\begin{tabular}{|llllllll|}
+\hline
+Model & Steps & Hidden & LR & Gamma & Batch & Epsilon & Reward scales\\
+\hline
+Envelope R3 seed 43 & 300,000 & 64 & 0.001 & 0.99 & 64 & 1.0->0.05 / 100000 & [10000.0, 10.0] \\
+PCN R3 seed 43 & 300,000 & 64 & 0.001 & 1.0 & 256 & 0.2->0.02 / 300000 & [10000.0, 10.0] \\
+Envelope R5C seed 43 & 1,000,000 & 256 & 0.001 & 0.99 & 128 & 1.0->0.05 / 333333 & [10000.0, 10.0] \\
+Envelope R6 seed 46 & 300,00 & 64 & 0.001 & 0.99 & 64 & 1.0->0.1 / 150000 & [285000.0, 100.0] \\
+\hline
+\end{tabular}%
+}
+\end{table}
+
+\begin{figure}[htbp]
+\centering
+\includegraphics[width=0.96\textwidth,height=0.30\textheight,keepaspectratio]{figures/fig06_traffic_states_waiting.png}
+\caption{Traffic states by waiting time.}
+\end{figure}
+
+\begin{figure}[htbp]
+\centering
+\includegraphics[width=0.96\textwidth,height=0.30\textheight,keepaspectratio]{figures/fig06b_traffic_states_co2.png}
+\caption{Traffic states by CO$_2$ emissions.}
+\end{figure}
+
+\FloatBarrier
+\subsection{Round 3}
+
+This section presents some plots related to the round 3 evaluations. Figure 5.6 illustrates the Pareto comparison of differently weighted Envelope and PCN models, against the fixed phase plan with x-axis representing waiting time and y-axis representing CO$_2$ emissions.
+
+There is several interesting observations to be made from this figure. First we note that for each model/seed pair the differently weighted results lie on a straight line. This is quite expected, as the two rewards are correlated, rather than conflicting. Thus changing weights in this case is not about a trade-off, but rather just finding a more optimal parameter. Second, we see that some of the Envelope models dominate the baseline with respect to both objectives, conditioned on the right choice of weights. Third, we see that PCN models underperform both fixed phase plan and Envelope models.
+
+The second figure is of great interest to us, as one of the main problems we have been trying to tackle has been reward hacking, as discussed earlier. This figure shows the actual traffic light states for fixed phase plan, Envelope and PCN over a 900-second episode. We observe two things. First of all, we note the hectic behavior of PCN followed by staying in one state, explaining the poor performance. Secondly, and maybe even more interestingly we observe the very orderly behavior of Envelope, and the great similarity it shares with the baseline. One might say the model learned the fixed phase plan from scratch, yet regained the flexibility to decide on the length of each phase dynamically, thus explaining better results on imbalanced traffic.
+
+\begin{figure}[htbp]
+\centering
+\includegraphics[width=0.96\textwidth,height=0.40\textheight,keepaspectratio]{figures/fig04_round3_pareto.png}
+\caption{Round 3 Pareto comparison.}
+\end{figure}
+
+\begin{figure}[htbp]
+\centering
+\includegraphics[width=0.96\textwidth,height=0.55\textheight,keepaspectratio]{figures/fig13_signal_group_diagram_full.png}
+\caption{Signal-group configuration diagram.}
+\end{figure}
+
+\FloatBarrier
+\section{24 Hour Evaluations of Round 3}
+
+As discussed in the previous section, the Envelope model performs better in abnormal traffic conditions. This section describes two experiments in which we evaluate our best Envelope model against the fixed phase plan over a 24-hour period, and present some interesting figures.
+
+\FloatBarrier
+\subsection{Balanced Traffic Conditions}
+
+We would first like to present the comparison in which the traffic load is balanced across the intersection. We observe that results are very close, yet in lower traffic during the night Envelope performs slightly worse, while during the day it can adapt to the traffic quicker, eliminating jams faster than fixed phase plan, giving cumulative improvement over the day. We would also like to note again that the traffic light phases are fairly similar to the fixed phase plan, while having flexibility of choosing their length dynamically, with a notable exception of night time, during which Envelope performs suboptimally.
+
+\clearpage
+\begin{figure}[p]
+\centering
+\includegraphics[width=0.90\textwidth,height=0.80\textheight,keepaspectratio]{figures/fig15_day24h_overview.png}
+\caption{Balanced traffic: 24-hour overview.}
+\end{figure}
+\clearpage
+
+\begin{figure}[p]
+\centering
+\includegraphics[width=0.96\textwidth,height=0.34\textheight,keepaspectratio]{figures/fig15b_day24h_signals.png}
+\caption{Balanced traffic: signal states.}
+\par\vspace{0.5em}
+\includegraphics[width=0.96\textwidth,height=0.34\textheight,keepaspectratio]{figures/fig15c_day24h_cumulative.png}
+\caption{Balanced traffic: cumulative results.}
+\end{figure}
+\clearpage
+
+\FloatBarrier
+\subsection{Unbalanced Traffic Conditions}
+
+Here we present the results of the same Envelope model run against the baseline on a 24-hour period with imbalanced traffic conditions.
+
+Similarly to the previous experiment, we observe that Envelope performs worse during more calm periods, but outperforms the fixed phase plan in periods of higher traffic. While the peak time performance does not cancel out the suboptimal behavior during night time, giving a cumulative result worse than baseline by the end of the period, it is clear that during periods of high traffic Envelope performs noticeably better than baseline, strengthening the idea of a hybrid approach.
+
+\begin{figure}[p]
+\centering
+\includegraphics[width=0.90\textwidth,height=0.80\textheight,keepaspectratio]{figures/fig16_day24h_unbalanced_overview.png}
+\caption{Unbalanced traffic: 24-hour overview.}
+\end{figure}
+\clearpage
+
+\begin{figure}[p]
+\centering
+\includegraphics[width=0.96\textwidth,height=0.34\textheight,keepaspectratio]{figures/fig16b_day24h_unbalanced_signals.png}
+\caption{Unbalanced traffic: signal states.}
+\par\vspace{0.5em}
+\includegraphics[width=0.96\textwidth,height=0.34\textheight,keepaspectratio]{figures/fig16c_day24h_unbalanced_cumulative.png}
+\caption{Unbalanced traffic: cumulative results.}
+\end{figure}
+
+
+\FloatBarrier
+\section{Conclusions and Future Work}
+
+This thesis evaluated multiple models and configurations of multi-objective reinforcement learning to solve the problem of traffic light control at a single intersection. We have showed that under the assumptions and simplifications we made, it is possible to achieve superior performance over the traditional fixed phase plan solutions for some traffic conditions. 
+
+We consider that it establishes a proof of concept for the Envelope Q-learning approach, and opens the door to future work in the area of combining RL agents with traditional solutions to achieve better performance over wide range of traffic conditions.
+
+Future work would need to include the following directions:
+\begin{itemize}
+    \item \textbf{Hybrid solutions:} As we have seen, the Envelope model outperforms the baseline in abnormal traffic conditions, showing greater flexibility and adaptivity.
+    \item \textbf{More complex traffic scenarios:} This work is limited to an intersection with only passenger cars and no priority. It is a rich and deep topic to consider complications to this, such as pedestrians, public transport and emergency vehicles.
+    \item \textbf{More complex intersection geometry:} The intersection we considered is fairly simple. There is many more intersection geometries to evaluate. It is also a separate challenge to see how a model might generalize across different intersections. 
+    \item \textbf{Multi agent solutions:} This work deals with one intersection controlled by one agent. A system of interconnected intersections is a much more complicated problem that might require a multi-agent solution.
+\end{itemize}

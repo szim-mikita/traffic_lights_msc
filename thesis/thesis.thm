@@ -1,0 +1,38 @@
+\select@language {english} \contentsline {remark}{{Remark}{1}{Reward Hypothesis and Reward Design}}{10}{remark.1}%
+\select@language {english} \contentsline {remark}{{Remark}{2}{Exploration versus Exploitation}}{10}{remark.2}%
+\select@language {english} \contentsline {remark}{{Remark}{3}{Why Deep Learning?}}{10}{remark.3}%
+\select@language {english} \contentsline {definition}{{\definicio }{1}{Countable MDP}}{10}{definition.1}%
+\select@language {english} \contentsline {fact}{{Fact}{1}{}}{11}{fact.1}%
+\select@language {english} \contentsline {definition}{{\definicio }{2}{Finite MDP}}{11}{definition.2}%
+\select@language {english} \contentsline {definition}{{\definicio }{3}{Policy}}{11}{definition.3}%
+\select@language {english} \contentsline {definition}{{\definicio }{4}{Return}}{11}{definition.4}%
+\select@language {english} \contentsline {definition}{{\definicio }{5}{Optimal Value Function}}{12}{definition.5}%
+\select@language {english} \contentsline {definition}{{\definicio }{6}{Stationary Policy}}{12}{definition.6}%
+\select@language {english} \contentsline {definition}{{\definicio }{7}{Value Function}}{12}{definition.7}%
+\select@language {english} \contentsline {definition}{{\definicio }{8}{Action-Value Function}}{12}{definition.8}%
+\select@language {english} \contentsline {definition}{{\definicio }{9}{Optimal Action-Value Function}}{12}{definition.9}%
+\select@language {english} \contentsline {remark}{{Remark}{4}{}}{12}{remark.4}%
+\select@language {english} \contentsline {definition}{{\definicio }{10}{Greedy Policy}}{12}{definition.10}%
+\select@language {english} \contentsline {fact}{{Fact}{2}{Bellman Equation for $Q^\pi $}}{13}{fact.2}%
+\select@language {english} \contentsline {fact}{{Fact}{3}{Bellman Optimality Equation for $Q^*$}}{13}{fact.3}%
+\select@language {english} \contentsline {definition}{{\definicio }{11}{Q-Learning}}{13}{definition.11}%
+\select@language {english} \contentsline {remark}{{Remark}{5}{}}{13}{remark.5}%
+\select@language {english} \contentsline {remark}{{Remark}{6}{Off-Policy Learning}}{13}{remark.6}%
+\select@language {english} \contentsline {definition}{{\definicio }{12}{$\varepsilon $-Greedy Policy}}{14}{definition.12}%
+\select@language {english} \contentsline {remark}{{Remark}{7}{}}{14}{remark.7}%
+\select@language {english} \contentsline {definition}{{\definicio }{13}{Deep Q-Network}}{14}{definition.13}%
+\select@language {english} \contentsline {remark}{{Remark}{8}{Experience Replay}}{15}{remark.8}%
+\select@language {english} \contentsline {definition}{{\definicio }{14}{Bellman Error for DQN}}{15}{definition.14}%
+\select@language {english} \contentsline {remark}{{Remark}{9}{Target Network}}{15}{remark.9}%
+\select@language {english} \contentsline {definition}{{\definicio }{15}{DQN Loss Function}}{15}{definition.15}%
+\select@language {english} \contentsline {definition}{{\definicio }{16}{Multi-Objective MDP}}{16}{definition.16}%
+\select@language {english} \contentsline {definition}{{\definicio }{17}{Vector Value Function}}{16}{definition.17}%
+\select@language {english} \contentsline {remark}{{Remark}{10}{Deterministic Stationary Policies}}{16}{remark.10}%
+\select@language {english} \contentsline {fact}{{Fact}{4}{Vector Bellman Equation}}{17}{fact.4}%
+\select@language {english} \contentsline {definition}{{\definicio }{18}{Optimality Criteria}}{17}{definition.18}%
+\select@language {english} \contentsline {remark}{{Remark}{11}{}}{17}{remark.11}%
+\select@language {english} \contentsline {definition}{{\definicio }{19}{Linear Scalarization}}{17}{definition.19}%
+\select@language {english} \contentsline {definition}{{\definicio }{20}{Pareto Dominance}}{17}{definition.20}%
+\select@language {english} \contentsline {definition}{{\definicio }{21}{Convex Coverage Set (CCS)}}{18}{definition.21}%
+\select@language {english} \contentsline {remark}{{Remark}{12}{Multi-Objective DQN}}{18}{remark.12}%
+\select@language {english} \contentsline {problem}{{Problem}{1}{Adaptive next green-state selection}}{26}{problem.1}%

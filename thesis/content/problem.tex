@@ -1,0 +1,139 @@
+\chapter{Problem Definition and Proposed Solution}
+
+This chapter instantiates the framework of Chapter~2 in the concrete setting studied in this work: it defines the intersection, the control task, the environment the agent interacts with, and the objectives it must balance, and then specifies the algorithms used to solve the resulting problem. Implementation details are deferred to Chapter~4. 
+
+Throughout this chapter, we write $g$ for the catalogue green states of
+Section~3.1.1 and $x$ for the (summarized) environment states of the MOMDP,
+keeping the notation of Chapter~2: the environment state $x$ contains the
+current green state as one of its components, along with the phase timer and
+the detector features, while $g$ ranges only over the discrete catalogue
+configurations. The action $a$ is the index of the selected green state.
+
+\section{Problem Statement}
+
+\subsection{The Intersection and the Control Task}
+
+We consider a single signalized intersection, denoted $J$, of a conventional urban form: a main road running east--west with three lanes per direction, and a side road running north--south with one lane per direction. The two roads differ in priority in the network definition, a distinction that Section~3.1.3 will use to define the two objectives. Each incoming lane is monitored by an induction-loop detector near the stop line, which reports per-second vehicle counts, occupancy, and mean speed.
+
+The signalized movements of $J$ are partitioned into signal groups, and a fixed, safety-approved catalogue specifies the admissible control primitives of the intersection. The catalogue contains:
+
+\begin{itemize}
+    \item a finite set $G = \{g_1, \dots, g_n\}$ of \emph{green states} ($n = 12$ for the intersection studied here), each assigning a green or red signal to every signal group such that all simultaneously green groups are mutually compatible (cf.\ Section~2.3.2), and
+    \item for every ordered pair $(g_i, g_j)$ of green states, an ordered \emph{intergreen sequence}: a fixed list of intermediate signal states with fixed durations, empty only when $g_i = g_j$, which clears the junction between the two greens.
+\end{itemize}
+
+A green state is safe in the stronger, regulatory sense, not merely in the sense of avoiding simultaneous conflicting greens. Within one green state, movements whose paths cross can both receive green, provided the right of way is unambiguous: the movement with right of way receives \emph{priority} green and the yielding movement \emph{permissive} green, following the junction's own right-of-way matrix derived from the network topology. This distinction is enforced, not assumed: an automated check of the original catalogue found that in 10 of the 12 green states two crossing movements had both been assigned priority green; the check reassigns the yielding movement a permissive green wherever the right-of-way matrix requires it, and a regression test asserts that no such conflict remains (Section~4.2). The catalogue as used in this work is therefore conflict-free by construction, and the simulation runs with in-junction collision checks enabled, so that any residual conflict would surface as a collision rather than pass unnoticed.
+
+The intergreen sequences are likewise fixed and certified: any signal change performed through the catalogue cannot produce a conflicting green pair, regardless of the behavior of the controller. The control task of this work is therefore \emph{next green-state selection}: at each decision point the controller selects a target green state $a \in \{1, \dots, n\}$, and the environment then executes the corresponding hold-and-transition procedure of Section~3.1.2. The controller never sets individual signal heads or modifies intergreen durations; the safety-critical part of signal control is thus removed from the learning problem entirely.
+
+\subsection{Environment and Interaction Model}
+
+The problem is formalized as a MOMDP (Definition~16) whose transition structure is induced by the catalogue. At every decision point, the environment is in some green state $g_i$, and the selected action $a$ triggers the following sequence:
+
+\begin{enumerate}
+    \item \textbf{Minimum green hold:} the current green state $g_i$ is held until it has been active for at least $t_{\min} = 5$ seconds in total;
+    \item \textbf{Intergreen transition:} if $a \neq i$, the fixed intergreen sequence from $g_i$ to $g_a$ is executed verbatim;
+    \item \textbf{Target green:} the green state $g_a$ is activated and held for at least $t_{\min}$ seconds, after which the next decision is taken.
+\end{enumerate}
+
+One action therefore spans a variable number of simulated seconds, and consecutive decisions are separated by at least $t_{\min}$ seconds of green. This variable-duration structure keeps the temporal safety constraints (minimum green, fixed intergreens) outside the action space while leaving the choice of phase sequence entirely to the controller. Throughout the action, including its intergreen seconds, the environment measures the objectives of Section~3.1.3 second by second, so that the return of an episode reflects the whole elapsed time rather than only the measured green phases.
+
+The observation available to the controller contains only data that a real signal controller could have. It consists of: the current green state, encoded as a one-hot vector over the catalogue; the time spent in the current state; the induction-loop statistics of the previous action interval, i.e., per-detector occupancy, vehicle count, and mean speed; and, for each incoming lane, the time elapsed since that lane last had green. Quantities that only the simulator can observe (microscopic vehicle states, vehicles unable to enter, emissions) appear in the reward but never in the observation: the controller must infer the state of traffic from detector data, as it would in the field. This is a compact summary of the traffic state rather than the complete microscopic state of the simulation; following standard practice, we treat the MOMDP as defined over these summarized states.
+
+An \emph{episode} is a simulated period of intersection operation of fixed length $T$ (configurable; the experiments of Chapter~5 use 900-second evaluation episodes). Reaching the end of an episode is a \emph{truncation}, not a terminal state: the intersection would keep operating beyond the horizon, and the episode ends only because the evaluation window closes. This distinction matters for the value-based algorithm of Section~3.2.3, whose bootstrapped targets must not treat the horizon as an absorbing goal state.
+
+Traffic demand is randomized per episode: for each incoming lane, vehicle arrivals are generated by a Poisson process with a lane-specific rate, with destinations sampled among the admissible outgoing movements. Each episode thus exposes the controller to a different demand realization drawn from the same distribution. Demand realizations are identified by \emph{traffic seeds}: a seed fixes the per-lane rates, the arrival times, and the simulator's internal randomness, so that two controllers evaluated on the same traffic seed face exactly the same traffic. Evaluation is performed over many held-out traffic seeds that never occur during training.
+
+\subsection{Objectives}
+
+The reward is a $d$-dimensional vector. Each component is an \emph{objective}: a per-second traffic measurement, taken on the incoming lanes of the intersection, converted to a maximization convention and accumulated over the episode. We first fix the accumulation rule, then define the objectives used in this work.
+
+\paragraph{Accumulation.}
+Actions have different durations: staying in a green state costs at least the minimum green time, switching additionally costs the intergreen sequence. The reward of an action must therefore not depend on \emph{how many} decisions produced it, but only on the traffic consequences of the time actually spent. We accumulate
+\begin{equation}
+    r_t^{(k)} = \frac{1}{s_k} \sum_{\tau \in \text{action } t} m_k(\tau),
+    \label{eq:scaled-sum}
+\end{equation}
+over \emph{every} simulated second $\tau$ of the action, intergreen seconds included, where $m_k(\tau)$ is the measurement for objective $k$ and $s_k > 0$ a fixed scaling constant. The episode return is then the total (rescaled) cost of the episode, independent of the number of actions taken. This convention is not a detail: averaging the per-second measurements only over an action's green seconds, as one might naively do, makes the return scale with the number of decisions and rewards frequent phase switching, since constant switching shortens the measured window. We verified the corrected convention against direct simulation measurements, cf.\ Section~4.5.
+
+\paragraph{Insertion backlog.}
+When an approach receives no green for a long time, its lanes fill up and newly arriving vehicles cannot even enter the network: they wait in the simulator's insertion queue. If these vehicles were invisible to the objectives, blocking an approach entirely would look cheap. Vehicles that cannot enter are therefore counted as halted, and as idling at a fixed per-second emission rate $c_{\mathrm{idle}}$ for emission-based objectives.
+
+\paragraph{The two objectives of this work.}
+The experiments of Chapter~5 use two deliberately conflicting objectives. Let $H(\tau)$ be the number of halted vehicles on an approach's lanes, $B(\tau)$ the number of vehicles waiting to enter on that approach, and $w_v(\tau)$ the accumulated waiting time of vehicle $v$ so far, including time spent unable to enter. The incoming approaches are partitioned by their priority in the network into a \emph{main road} and a \emph{side road}. The objectives are
+\begin{align}
+    m_{\mathrm{main}}(\tau) &= -\bigl( H_{\mathrm{main}}(\tau) + B_{\mathrm{main}}(\tau) \bigr),\\
+    m_{\mathrm{side}}(\tau) &= -\max_{v \in \text{side road}} w_v(\tau),
+\end{align}
+so the first measures the \emph{efficiency of the main road} (its queue, backlog included), and the second measures the \emph{starvation of the side road} (its longest-waiting vehicle). They conflict by construction: uninterrupted flow on the main road maximizes while driving down, and every phase allocation trades one against the other.
+
+This choice is empirical, not arbitrary. Preliminary experiments with the usual efficiency objectives (waiting time, CO$_2$, throughput, mean speed) showed that at this junction they are almost perfectly correlated: across a set of evaluated policies, pairwise correlations were $+0.994$ between waiting time and CO$_2$ and $-0.94$ between waiting time and throughput. With such objectives the Pareto front degenerates to essentially one dimension, and multi-objective machinery has nothing to resolve. The main/side pair was introduced precisely because it exhibits a genuine trade-off. The efficiency measurements are retained as \emph{key performance indicators} (KPIs): recorded every simulated second, independently of the reward, they are used for evaluation and comparison in Chapter~5, so that policies are judged on measurements that do not depend on the reward design.
+
+\textbf{PICTURE OF CORRELATIONS MAYBE}
+
+\paragraph{Other available components.}
+The environment additionally implements throughput, average detector speed, total waiting time, total queue length, and CO$_2$ emissions as selectable reward components, so that alternative objective pairs can be studied without code changes, as well as a \emph{time-in-state penalty}: zero while the current green state has been active for less than a threshold $\tau$ (45 seconds by default) and then growing monotonically toward a fixed maximum, which discourages degenerate policies that occupy a single green state indefinitely. The time-in-state penalty is defined only for agent-controlled phases and is therefore excluded from comparisons against the fixed-time baseline (Section~4.4).
+
+No scalar weight vector over the objectives is fixed in advance: what constitutes a good trade-off between the main road's efficiency and the side road's starvation depends on operating conditions (e.g., peak versus off-peak demand) and on the priorities of the traffic operator.
+
+\subsection{Formal Problem Statement}
+
+We collect the above into a single problem statement.
+
+\begin{problem}[Adaptive next green-state selection]
+Given the intersection $J$ with its catalogue $(G, \text{intergreens})$, horizon $T$, demand distribution $\mathcal{D}$, and objectives $\mathbf{r}: X \times A \to \mathbb{R}^d$ of Section~3.1.3, find, for the MOMDP induced by the interaction model of Section~3.1.2, a set of policies approximating the Convex Coverage Set (Definition~21) with respect to the family of linear scalarizations $\mathcal{W}$, such that for every $\mathbf{w} \in \mathcal{W}$ the set contains a policy that is (near-)optimal for the scalarized objective $V_{\mathbf{w}}^\pi$ under the SER criterion (Definition~18).
+\end{problem}
+
+Two aspects of this statement are deliberate. First, requiring a \emph{set} of policies rather than a single policy reflects the decision support scenario of Section~2.2.6: the learned solution must allow an operator to shift priorities after training without retraining. Second, restricting scalarizations to the linear family $\mathcal{W}$ is the minimal assumption under which the CCS is well defined, and it matches the algorithms employed in the next section, which are preference-conditioned methods designed to approximate exactly this solution set.
+
+\section{Proposed Solution}
+
+The problem statement of Section~3.1 asks for an approximation of the Convex Coverage Set under unknown preferences. We therefore solve it with \emph{multi-policy} methods: instead of committing to a single weight vector, each algorithm learns, in one run, a family of policies from which a suitable policy for any preference can be extracted. All three algorithms are instances of the conditioned-network approach introduced in Section~2.2.7: a single network $\pi_\theta(a \mid x, z)$ represents the policy family, and the conditioning signal $z$ selects the member of the family that is executed. They differ in what $z$ is and in the training objective. The concrete hyperparameters, network architectures, and training protocol are given in Chapter~4.
+
+\subsection{Pareto-Conditioned Networks (PCN)}
+
+PCN \cite{reymond2023pareto} conditions on a desired return and a horizon: $z = (\mathbf{d}, h)$ with $\mathbf{d} \in \mathbb{R}^d$ and $h \in \mathbb{N}$. Training is episodic rather than bootstrapped. The algorithm maintains a buffer
+\[
+\mathcal{B} = \left\{ (\tau,\ \mathbf{G}(\tau),\ |\tau|) \right\}
+\]
+of complete trajectories $\tau = (x_0, a_0, \dots)$ together with their realized return vectors $\mathbf{G}(\tau)$ and lengths $|\tau|$. Each update samples a command $z = (\mathbf{d}, h)$, retrieves the buffer entries whose realized returns are close to $\mathbf{d}$ and lengths close to $h$, and applies a cross-entropy update
+\[
+\max_{\theta}\ \EX_{\tau \sim \mathcal{B}}\left[ \sum_{t} \log \pi_\theta(a_t \mid x_t, \mathbf{d}, h) \right],
+\]
+so that commanding $(\mathbf{d}, h)$ reproduces behavior achieving that trade-off in that horizon. The buffer is initialized with random episodes and iteratively extended: new commands are sampled from the current estimate of the Pareto front, rolled out, and inserted, which gradually populates the front. At deployment the operator specifies a desired return vector; sweeping $\mathbf{d}$ over the recovered front yields the policy menu of Section~3.1.4.
+
+\subsection{Envelope Q-Learning}
+
+Envelope \cite{yang2019generalized} is the preference-conditioned member of the (D)DQN family of Section~2.2.6: here $z = \mathbf{w}$, and a single network
+\[
+Q(x, a, \mathbf{w}; \theta) \in \mathbb{R}^d
+\]
+outputs one action-value per objective, trained with a Bellman-style bootstrap update. Executing the policy for preference $\mathbf{w}$ means acting greedily with respect to the scalarized value $\mathbf{w}^\top Q(x, a, \mathbf{w})$. The target construction is its distinguishing feature: the next action is selected by the online network and evaluated by the target network, the Double-DQN decomposition of Section~2.2.6,
+\[
+\mathbf{y} = \mathbf{r}(x, a) + \gamma\, Q\left(x',\ \underset{a'}{\arg\max}\ \mathbf{w}^\top Q(x', a', \mathbf{w}; \theta),\ \mathbf{w};\ \theta^{-}\right),
+\]
+and in addition a set of auxiliary sampled preferences is used to bound the update across the neighborhood of $\mathbf{w}$. At deployment the operator fixes $\mathbf{w}$ and the network greedily selects the action optimal under that preference; different $\mathbf{w}$ recover different points of the CCS. Compared to PCN and LCN, Envelope is the most direct multi-objective descendant of the single-objective machinery of Chapter~2, which makes it a natural bridge between the two families of algorithms.
+
+\subsection{Exploration Strategy}
+
+All three algorithms must explore a discrete action space whose actions are green-state selections with variable durations (Section~3.1.2). We combine two mechanisms, the second of which is an instructive negative result.
+
+First, an $\varepsilon$-greedy schedule: with probability
+\[
+\varepsilon_k = \varepsilon_{\mathrm{end}} + (\varepsilon_{\mathrm{start}} - \varepsilon_{\mathrm{end}}) \min\left( \frac{k}{K},\ 1 \right),
+\]
+decaying linearly from $\varepsilon_{\mathrm{start}}$ to $\varepsilon_{\mathrm{end}}$ over the first $K$ decisions, the action is drawn from an exploration distribution instead of following the policy. For Envelope this is its native exploration; for PCN we apply the same schedule to its otherwise deterministic command-following policy, since pure command-following can collapse to a narrow set of behaviors early in training.
+
+Second, instead of exploring uniformly over green states, the action space available during training can be augmented with one extra \emph{actuated} action $a_{\mathrm{act}}$: when selected, the environment hands control of the intersection to a classical gap-based actuated controller for one green interval, which extends the current green while vehicles keep arriving within a small time gap, up to a maximum green duration, and then advances to the next green state in the catalogue's cyclic order. Under this scheme the exploration distribution is the mixture
+\[
+\PR(a) =
+\begin{cases}
+\beta, & a = a_{\mathrm{act}}, \\[2pt]
+\dfrac{1 - \beta}{n}, & a \in \{1, \dots, n\},
+\end{cases}
+\]
+with a configurable delegation probability $\beta$. The motivation was to replace uniformly random phase switching, which is needlessly disruptive to traffic flow, with exploration delegated to a well-understood heuristic with decades of field practice.
+
+This mechanism was evaluated and rejected. With $\beta = 0.75$, the learned policies did not treat the actuated action as an occasional exploration device but adopted it as their policy: one trained PCN agent selected it in $94\%$ of its decisions, and its evaluation performance was substantially worse than the fixed-time baseline (roughly twice the total waiting). The cause is structural: the actuated controller advances through the catalogue's states in a fixed cyclic order, so it does not respond to which movements are actually congested, and an agent that learns to imitate it gains nothing over the heuristic it delegates to. All experiments reported in Chapter~5 therefore disable the actuated action ($\beta = 0$), reducing the exploration distribution to the uniform distribution over green states; the mechanism remains implemented and configurable, and the realized exploration mix is logged with every training run.
+
+Both mechanisms interact with the safety structure of Section~3.1.2: whatever action the exploration process produces, minimum green times and intergreen sequences are enforced by the environment, so exploration can never produce an unsafe signal configuration.
