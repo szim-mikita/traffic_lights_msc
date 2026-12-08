@@ -28,57 +28,27 @@ The task of controlling traffic lights using artificial intelligence has the pot
 
 \subsection{Assumptions}
 
-Each of the issues listed above merits a separate study. In this work, we make a number of deliberate simplifications that allow us to focus on the key question: Can an agent effectively manage a traffic-light-controlled intersection under dynamic traffic conditions using reinforcement learning subject to safety conditions?
+Each of the issues discussed above requires its own separate study. In this wotk, we focus on a simplified model allowing us to focus on our main question: can an intersection be effectively managed by a Reinforcement Learning based agent under dynamic traffic conditions subject to safety constraints.
 
-We consider \textbf{only vehicular traffic}, excluding pedestrians, cyclists, and public transportation. This allows us to significantly simplify the state space and the reward function by focusing on the basic dynamics of queues and delays.
+We consider \textbf{only vehicular traffic}, excluding pedestrians, cyclists, and public transportation. This allows us to significantly simplify the problem and focus on the basic dynamics of queues and delays.
 
-We train and evaluate \textbf{specialized models}, each designed for a specific intersection with a fixed topology. This approach does not claim to be scalable, but it allows us to investigate how deeply a model can adapt to the characteristics of a single object. We focus on one specific intersection in this study.
+We train and evaluate \textbf{specialized models}, each designed for a specific intersection with a fixed topology. This approach does not claim to be scalable, but it allows us to investigate how deeply a model can learn the characteristics of a single intersection. We focus on one specific intersection in this study, which we introduce later as a part of Problem Statement.
 
-Throughout the simulation, control is handled \textbf{exclusively by the agent} without switching to fixed plans. This simplification stems from the research nature of the work: we are interested in the maximum performance of the trained policy, not its integration into a hybrid system.
+During the simulation, control is handled \textbf{exclusively by the agent} without switching to the fixed phase plan. This simplification stems from the research nature of the work: we are interested in the maximum performance of the trained policy, the patterns it learns and applies. At the same time we consider the results of this work to be useful for a potential hybrid approach research.
 
-Finally, we \textbf{abstract away from hardware constraints}: models are trained and run in a simulation environment without accounting for the actual computational budgets of embedded controllers.
+Finally, we \textbf{abstract away from hardware constraints}: models are trained and run in a simulation environment without accounting for the actual computational capacity of embedded controllers.
 
-Together, these decisions define a clear and reproducible experimental context in which it is possible to correctly compare different approaches and algorithms. Extending the scope of the research in the direction of any of the questions outlined above represents a natural continuation of this work.
+We see this simplified approach as a sort of minimal required model to evaluate different methods' effectiveness at controlling an intersection subject to safety constraints. Removing some of the complexity coming with creating a practical and scalable solution allows us to focus on our topic, while still letting the results be interesting from the point of view of more advanced research. 
 
 \section{Current State}
 
-\subsection{From Fixed Schedules to Adaptive Systems}
+Classical traffic signal control relies on traffic engineering methods: systems execute fixed phase schedules optimized for the typical demand of a specific intersection or network. These systems are well-studied, reliable, and still widely deployed, but their fundamental limitation is the lack of flexibility. Atypical demand patterns require manual intervention or pre-prepared alternative plans. This problem is the main motivation of researching ML based solutions.
 
-Traffic signal control has a long history of engineering, which has been dominated by so-called traffic engineering methods. Classic systems like SCOOT, SCATS, etc. operate based on pre-determined phase schedules calibrated to typical traffic patterns for a specific intersection or network. Such systems are well-studied, reliable, and still widely used in real-world cities. However, their fundamental limitation is that they struggle with non-standard and dynamically changing conditions: accidents, mass events, atypical rush hours, or simply unexpected changes in traffic flow require manual intervention or pre-prepared alternative plans. The inability of fixed strategies to adapt to real-time traffic became the main impetus for the search for more intelligent solutions. 
+Reinforcement learning is currently the dominant paradigm in academic research on adaptive traffic signal control. Early work applied tabular Q-learning, which did not scale to real intersections, and was improved on by deep value-based methods, in particular the Deep Q-Network (DQN) and its variants, Double DQN and DDPG, together with actor-critic methods such as Proximal Policy Optimization (PPO), which are valued for their hyperparameter robustness and training stability. A parallel line of improvement concerns state representation: extending the traditional queue and waiting features with speeds, delays, and phase history has been shown to noticeably improve the quality of learned policies.
 
-It was precisely this circumstance that drew researchers’ attention to machine learning methods and, first and foremost, to reinforcement learning.
+Research has quickly extended from controlling isolated intersections to the coordination of entire networks, where the multi-agent setting requires agents to account for their impact on neighboring junctions. Graph neural networks and spatiotemporal attention mechanisms have become standard tools for modeling these dependencies. Most recently, transformer-based architectures have been applied to dynamic demand, and large language models have been proposed as control agents.
 
-\subsection{Reinforcement Learning as the Dominant Paradigm}
-
-Today, reinforcement learning (RL) is the dominant paradigm in academic research on adaptive traffic signal control. RL, based on the formalism of Markov decision processes, represents a promising approach to adaptive traffic signal control using real-world traffic data. 
-
-Early work in this area used classical Q-learning, a tabular algorithm in which the agent stores quality estimates for all “state-action” pairs. Despite its theoretical appeal, this approach did not scale well: the state space of a real-world intersection is too large for explicit enumeration. The solution was a combination of RL with deep neural networks—the Deep Q-Network (DQN). Among the key algorithms studied for traffic light control are Q-Learning, Deep Q-Network, Double DQN, DDPG, as well as their multi-agent variants—MARL, MADQN, and MADDPG. At the same time, actor-critic algorithms, particularly Proximal Policy Optimization (PPO), are being actively studied, as they demonstrate good hyperparameter robustness and training stability. 
-
-An important direction in the evolution of RL methods has been the development of more expressive state representations. RL agents traditionally use traffic lane metrics—queue length and the number of waiting vehicles—as state features. However, more recent work has shown that enriching the feature space by incorporating information about speeds, time delays, and phase history significantly improves the quality of the learned policy.
-
-\subsection{Multi-Agent Systems and Intersection Coordination}
-
-Research on single intersections has relatively quickly given way to the challenge of coordinating entire transportation networks. When agents control multiple interconnected intersections, the problem of Multi-Agent Reinforcement Learning (MARL) arises: agents must not only optimize “their own” intersection but also consider how their decisions affect neighboring ones.
-
-Experiments show that incorporating information about neighboring intersections significantly improves the performance of both RL methods and other approaches, underscoring the importance of inter-intersection coordination. 
-
-In response to this challenge, researchers have actively integrated Graph Neural Networks (GNNs) into agent architectures. For example, approaches combining Graph Attention Networks (GAT) and Long Short-Term Memory (LSTM) within a DQN architecture allow for the explicit modeling of spatial dependencies between intersections and temporal traffic dynamics simultaneously. In unstructured road networks, GNN-based models are capable of reducing average travel time by up to 15\% compared to baseline solutions.
-
-One of the current research areas is the development of MARL frameworks for large-scale control using spatiotemporal attention mechanisms and hierarchical optimization strategies. 
-
-\subsection{The Latest Trends: Transformers and Large Language Models}
-
-Over the past two years, two fundamentally new trends have emerged in the field of traffic signal control, reflecting broader trends in AI.
-
-The first is the integration of transformer architectures. Transformer-based temporal modeling allows for more efficient processing of non-stationary traffic patterns, and models with spatiotemporal joint attention mechanisms demonstrate particular effectiveness in highly dynamic traffic conditions, for example, during rush hour with sudden spikes in traffic intensity exceeding 50\%. 
-
-Second, the application of large language models (LLMs). Traditional traffic light control methods, based on traffic engineering and reinforcement learning, often have limited generalization capabilities across different traffic scenarios and suffer from low interpretability. LLMs offer an alternative: thanks to their ability to reason using a chain-of-thought approach, they can make decisions based on a semantic description of the current traffic situation. The LLMLight project has demonstrated that language models are capable of acting as traffic light control agents in zero-shot mode, that is, without specialized training on traffic data.
-
-This idea was further developed in CoLLMLight: in this approach, LLM agents receive information about the state of neighboring intersections over the most recent time window, which is used to construct a spatiotemporal graph that enables the model to reason about network interactions. The introduced mechanism for adapting the depth of reasoning depending on the complexity of the situation from light to heavy traffic allows for a balance between decision quality and computational costs.
-
-\subsection{Overview and Scope of This Work}
-
-The field of adaptive traffic light control is undergoing a period of rapid development: from simple DQN agents trained on a single intersection to large-scale multi-agent systems that use graph networks and language models as planners. Nevertheless, a significant portion of cutting-edge research focuses specifically on the task of coordinating a network of intersections, whereas the question of how well a single specialized agent can master the dynamics of a specific intersection subject to safety constraints remains of independent interest, especially from the perspective of comparing various RL algorithms within a unified experimental context. It is precisely in this space that the present work is situated.
+With this rapid development, a significant portion of cutting-edge research focuses on coordinating networks of intersections, whereas the question of how well a single specialized agent can handle the dynamics of one specific intersection subject to safety constraints remains of independent interest, especially from the perspective of comparing RL algorithms within a unified experimental context. Current work discusses precisely this topic.
 
 \subsection{Earlier Research}
 
@@ -86,82 +56,30 @@ During earlier research, we have already examined two promising ideas related to
 
 \subsubsection{Green Time Selection in a Fixed Phase Plan Setting}
 
-While many reinforcement learning (RL) studies for traffic signal control evaluate
-policies purely on abstract flow metrics or unconstrained phase actions, recent
-work shows that structured RL formulations can deliver practical improvements over
-fixed schedules across operational and environmental indicators. In particular,
-Wágner, Varga, and Tettamanti investigated an RL-based traffic signal
-controller in a calibrated SUMO simulation of the Maglódi Road and Sibrik
-Miklós Road intersection in Budapest.
+While many Reinforcement Learning studies on traffic signal control evaluate policies solely on abstract flow metrics using unconstrained phase actions, recent work shows that structured RL formulations can deliver practical improvements over fixed schedules across multiple metrics. In particular, Wágner, Varga, and Tettamanti investigated an RL based agent in a SUMO simulation of the Maglódi Road and Sibrik Miklós Road intersection in Budapest.
 
-Rather than controlling every signal or phase transition directly, their RL
-setup reduces action-space dimensionality by directly optimizing two green times
-($G_1$ and $G_4$ across a six-signal intersection) and deriving the remaining green
-durations through algebraic relations, with fixed yellow and red-yellow intervals
-(3\,s and 2\,s) and red times filling the remainder of the cycle. A Double Deep
-Q-Network (DDQN) agent is trained in a Gymnasium and TraCI environment over
-3,900-step episodes using loop-detector observations---vehicle counts and
-relative occupancy collected over 295-second intervals from detectors placed
-40--50\,m upstream---selecting among 36 pre-defined green-time combinations every
-five minutes. Their reward function is designed to improve both traffic
-efficiency by reducing average travel time and environmental performance by
-lowering vehicle emissions.
+Rather than controlling phase transition directly, their RL setup reduces action-space dimensionality by directly optimizing two green times in a six signal intersection and deriving the remaining green durations through algebraic relations, with fixed yellow and red-yellow intervals (3\,s and 2\,s) and red times filling the remainder of the cycle. A DDQN agent was trained in a Gymnasium and TraCI environment over 3,900-step episodes using loop-detector observations such as vehicle counts and relative occupancy collected over 295-second intervals from detectors placed 40--50\,m upstream, selecting among 36 pre-defined green-time combinations every five minutes. Their reward function was designed to improve both traffic efficiency by reducing average travel time and environmental performance by lowering vehicle $\text{CO}_2$ emissions.
 
-Evaluated in 3,900-second SUMO episodes against a fixed real-world phase plan
-under traffic scaling factors from $0.5$ to $1.5$, the learned controller
-consistently achieved lower total $\text{CO}_2$ emissions across all demand
-levels, with the largest gaps appearing at heavier traffic scales ($1.25$ and
-$1.5$) where static timing struggles to adapt. Rather than serving solely as an
-environmental metric, lower $\text{CO}_2$ emissions in such settings might also reflect
-smoother flow and fewer stops or shorter waiting times at the intersection,
-illustrating why RL is well suited to adapt signal timing when traffic demand
-shifts. 
+Evaluated in 3,900-second SUMO episodes against a real-world fixed phase plan with traffic scaling factors ranging from $0.5$ to $1.5$, the trained agent consistently achieved lower total $\text{CO}_2$ emissions across all traffic levels, with the largest gaps appearing at heavier traffic where basiline struggled to adapt. Rather than being solely an environmental metric, lower $\text{CO}_2$ emissions in such settings might also reflect smoother flow and fewer stops or shorter waiting times at the intersection, illustrating improvement in overall intersection performance. 
 
 \begin{figure}[htbp]
     \centering
-    \includegraphics[width=0.8\linewidth]{figures/wagner2025_co2.png}
-    \caption{Total $\text{CO}_2$ emissions for AI-based control versus a fixed phase plan across traffic scaling factors. \cite{wagner2025bringing}}
+    \includegraphics[width=0.7\linewidth]{figures/wagner2025_co2.png}
+    \caption{Total $\text{CO}_2$ emissions for AI-based agent versus fixed phase plan across traffic scaling factors. \cite{wagner2025bringing}}
     \label{fig:wagner2025_co2}
 \end{figure}
 
+\FloatBarrier
 \subsubsection{Next Phase Selection with a Scalar Objective}
 
-Building on the motivation to move beyond rigid cycle structures, preliminary
-project laboratory work investigated next-phase selection using a Deep
-Q-Network (DQN) over a safety-constrained state graph in a custom Gymnasium
-environment (\texttt{StateTrafficEnv}) coupled to SUMO via TraCI. Rather than
-selecting raw signal states directly, the agent chose among three primary phases
-$S = \{0, 1, 2\}$ while a transition lookup table enforced mandatory yellow and
-all-red clearance sequences between states. The agent observed an
-11-dimensional normalized feature vector (loop occupancy, vehicle counts, time
-in current state, active state encoding, and a rolling-window fairness flag
-\texttt{all\_states\_used}) and trained an MLP DQN (two hidden layers of 64
-ReLU units, replay buffer of $50{,}000$, Polyak target updates with
-$\tau = 0.005$, Huber loss) using a scalar reward combining normalized
-$\text{CO}_2$ emissions and average speed.
+Building on the motivation to move beyond fixed cycle structures, our project laboratory work investigated next-phase selection using a DQN in a safety-constrained state graph in a custom Gymnasium environment conencted to SUMO through TraCI. Rather than selecting raw signal states directly, the agent chose among three primary phases $S = \{0, 1, 2\}$ while a transition lookup table enforced mandatory yellow and all-red transition sequences between the states. The observation vector was an 11-dimensional normalized feature vector containing loop occupancy, vehicle counts, time in current state, active state encoding, and a rolling-window fairness flag \texttt{all\_states\_used} and we trained a DQN with two hidden layers of 64 ReLU units, replay buffer of $50{,}000$, Polyak target updates with $\tau = 0.005$ and Huber loss using a scalar reward combining normalized $\text{CO}_2$ emissions and average speed.
 
-Evaluating the learned DQN policy against cyclic and random baselines across low
-($\text{scale} = 0.5$), normal ($\text{scale} = 1$), and high
-($\text{scale} = 10$) traffic regimes over $3{,}000\text{-second}$ simulations
-exposed clear limitations of collapsing competing traffic goals into a single
-scalar reward. In low traffic ($\text{scale} = 0.5$), the DQN agent achieved
-roughly $1.4\times$ higher average speed than the second-best baseline
-($10.9\,\text{km/h}$ vs.\ $7.9\,\text{km/h}$ for cyclic) alongside modest gains
-in $\text{CO}_2$ emissions and average waiting cars. Under normal and high
-traffic demand, however, performance was comparable to or worse than the
-baselines: under normal demand it produced higher $\text{CO}_2$ emissions
-($21.772$ vs.\ $20.676 \times 10\,\text{mg/s}$ for cyclic), and under high
-demand it yielded more waiting cars ($12.30$ vs.\ $11.86 \times 10$) without
-consistent queue reduction.
+Evaluating the learned DQN policy against cyclic and random baselines across low ($\text{scale} = 0.5$), normal ($\text{scale} = 1$), and high ($\text{scale} = 10$) traffic regimes over $3{,}000\text{-second}$ simulations showed clear limitations of incorporating competing traffic goals into a single scalar reward. In low traffic ($\text{scale} = 0.5$), the DQN agent achieved roughly $1.4\times$ higher average speed than the second-best baseline ($10.9\,\text{km/h}$ vs.\ $7.9\,\text{km/h}$ for cyclic) with smaller gains in $\text{CO}_2$ emissions and average number of waiting cars. At the same time, under normal and high traffic demand performance was comparable to or worse than the baselines: under normal demand it produced higher $\text{CO}_2$ emissions ($21.772$ vs.\ $20.676 \times 10\,\text{mg/s}$ for cyclic), and under high demand it yielded more waiting cars ($12.30$ vs.\ $11.86 \times 10$) without consistent queue reduction.
 
-These mixed outcomes show why a single fixed scalar reward can leave trade-offs
-among competing traffic objectives---such as emissions versus waiting
-queues---unresolved across changing demand regimes, motivating the
-multi-objective reinforcement learning formulation studied in this thesis.
+These mixed outcomes show why a single scalar reward can struggle to handle traffic objectives such as emissions and waiting queues across changing demand regimes, motivating the multi-objective reinforcement learning formulation studied in this thesis.
 
 \begin{figure}[htbp]
     \centering
-    % Replace each \fbox below with \includegraphics[width=0.65\linewidth]{...}
     \includegraphics[width=0.65\linewidth]{figures/kali_low.png}
     \\[6pt]
     \includegraphics[width=0.65\linewidth]{figures/kali_normal.png}
