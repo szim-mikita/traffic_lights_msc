@@ -414,32 +414,34 @@ The concrete instances used in this work, Pareto-Conditioned Networks and Envelo
 
 \section{Traffic Engineering Background}
 
-Traffic lights manage conflicting traffic flows at intersections so vehicles can move safely and smoothly. This section introduces the basic traffic engineering ideas behind signal control, focusing on signal groups and phases, timing and phase changes, intergreen times for safety, sensor measurements, and performance metrics. Understanding these basics helps define what an RL agent can do, what timing rules it must follow, and how its behavior is judged.
+Traffic signals assign right of way to competing vehicle flows at an
+intersection, balancing \emph{mobility} (delay, throughput, stops) against
+\emph{safety} (separating conflicting streams in time). This section
+reviews the concepts the rest of this work builds on: control modes,
+signal groups and phases, timing rules, intergreen times, detectors, and
+performance metrics.
 
-\subsection{The Role and Control Modes of Traffic Signals}
+\subsection{Control Modes}
 
-Traffic signals have two main jobs: \textbf{assigning right-of-way} to competing traffic streams and \textbf{regulating flow} to cut delays and prevent crashes. Unlike stop or yield signs, which use fixed priority rules, traffic lights adjust who gets green over time, allowing more vehicles to pass through busy intersections. Good signal control balances \textit{mobility} (less delay, more throughput, fewer stops) with \textit{safety} (keeping conflicting streams apart where their paths cross).
-
-Signal control has developed from manual direction to automated systems:
+There are three main modes for signal control:
 \begin{itemize}
-    \item \textbf{Fixed-time control} runs a set phase sequence with fixed durations based on typical traffic demand. It is simple and predictable, but handles sudden changes or unusual traffic poorly.
-    \item \textbf{Actuated control} adjusts green times and phase changes using live detector data (such as inductive loops, cameras, or radar). For example, \textit{gap-based} control can keep a green light on while vehicles keep arriving within a short time gap, up to a maximum green limit.
-    \item \textbf{Adaptive and learning-based control} updates signal decisions continuously as traffic conditions change, using optimization or machine learning—including reinforcement learning—to handle shifting demand and competing goals.
+    \item \textbf{Fixed-time control} repeats a fixed phase plan with durations optimized for typical demand. It is simple and predictable, but not responsive to changes in traffic.
+    \item \textbf{Actuated control} adjusts phase durations based on live detector data. The common \emph{gap-based} variant extends green while vehicles keep arriving within a short time gap, up to a maximum green, then advances to the next phase.
+    \item \textbf{Adaptive control} optimizes continuously as demand changes. This mode includes learning-based approaches such as Reinforcement Learning.
 \end{itemize}
+Fixed-time and gap-based control reappear in this thesis as baselines and
+as part of the exploration strategy (Chapter 3).
 
-\subsection{Signal Groups, Conflict Graphs, and Phases}
+\subsection{Signal Groups, Conflicts, and Phases}
 
-At the simplest level, an intersection has directional \textbf{movements} from an incoming lane or approach to an outgoing lane or approach, such as going straight (through), turning left, turning right, or making a U-turn. Because movements sharing the same incoming lane often cannot be controlled separately without confusing drivers, they are grouped into \textbf{signal groups} (or \textit{movement groups}) so all movements in a group share the same signal state.
-
-Two signal groups \textbf{conflict} if letting them go at the same time could cause a crash—such as crossing paths or a left turn crossing oncoming straight traffic—and are \textbf{compatible} if they do not. We can picture this as a \textbf{conflict graph} (edges connect conflicting groups) or a \textbf{compatibility graph} (edges connect compatible groups). In this graph view, a valid \textbf{phase} is a set of groups that are all compatible with one another—that is, a \textit{clique} in the compatibility graph (or an \textit{independent set} in the conflict graph).
-
+Traffic at an intersection is organized into \textbf{movements}: flows from an incoming to an outgoing approach. Movements sharing an incoming lane cannot be signaled separately, so they are grouped into \textbf{signal groups} that share one signal display. Two groups \textbf{conflict} if releasing them at the same time could cause a collision, and are \textbf{compatible} otherwise:
 \begin{itemize}
-    \item \textbf{Opposite straight movements} are usually compatible when their paths do not cross.
-    \item \textbf{Left turns} conflict with oncoming straight traffic unless separated in time (such as a protected left-turn phase) or space.
-    \item \textbf{Right turns} may be compatible with straight traffic from the same approach or conflict with crossing flows, depending on the intersection layout and traffic rules.
+    \item opposite through movements are typically compatible.
+    \item a left turn conflicts with opposing through traffic.
+    \item right turns depend on the intersection layout and rules.
 \end{itemize}
-
-All valid phases at an intersection form its \textbf{phase structure}. A controller may cycle through phases in a fixed order or pick among valid phases dynamically, as long as safety and timing rules are met.
+In a compatibility graph (Figure~\ref{fig:groups-phases}), a valid
+\textbf{phase} is a set of mutually compatible groups, in terms of graph theory a clique. Conflicting groups must never receive green simultaneously. In this work we call the valid phases of an intersection \emph{green states} and say they form a \emph{catalogue}.
 
 \begin{figure}[htbp]
     \centering
@@ -449,7 +451,6 @@ All valid phases at an intersection form its \textbf{phase structure}. A control
         compat/.style={thick, draw=teal!70!black},
         conf/.style={thick, dashed, draw=red!75!black}
     ]
-        % Compatibility / conflict graph (left side)
         \node[grp] (g1) at (0, 2.2) {$G_1$};
         \node[grp] (g2) at (3.2, 2.2) {$G_2$};
         \node[grp] (g3) at (3.2, 0.0) {$G_3$};
@@ -462,135 +463,94 @@ All valid phases at an intersection form its \textbf{phase structure}. A control
         \draw[conf] (g2) -- (g4);
         \draw[conf] (g3) -- (g4);
 
-        % Label well below bottom nodes so nothing overlaps it
         \node[font=\footnotesize, align=center] at (1.6, -1.35) {(a) Compatibility (solid) vs. conflict (dashed)};
 
-        % Resulting phases panel shifted slightly further right
         \node[draw, rounded corners, fill=gray!6, align=left, font=\footnotesize, inner sep=10pt, text width=5.4cm] (ph) at (8.1, 1.0) {
             \textbf{Valid Phases (Compatible Cliques)}\\[6pt]
             $\bullet$ Phase A: $\{G_1, G_2\}$ (compatible pair)\\[3pt]
             $\bullet$ Phase B: $\{G_2, G_3\}$ (compatible pair)\\[3pt]
             $\bullet$ Phase C: $\{G_4\}$ (isolated group)\\[8pt]
-            \textit{Rule:} Conflicting groups (dashed edge) cannot receive green simultaneously.
         };
-
     \end{tikzpicture}
-    \caption{Example of signal groups ($G_1$--$G_4$), compatibility and conflict links, and valid phases formed from compatible groups.}
+    \caption{Example of signal groups ($G_1$--$G_4$), their corresponding compatibility and conflict links, and valid phases formed from the compatible groups.}
     \label{fig:groups-phases}
 \end{figure}
 
-\subsection{Phase Plans, Timing Parameters, and Phase Changes}
+\subsection{Timing and Phase Changes}
 
-A \textbf{phase plan} sets the order of phases and how long each lasts in a repeating schedule. Main timing settings include:
+A \textbf{phase plan} defines the order of phases and their durations. Its main parameters:
 \begin{itemize}
-    \item \textbf{Cycle length}: Total time to complete one full cycle of a repeating phase sequence. Longer cycles can reduce the share of time lost to switching under heavy traffic, but they often make drivers wait longer.
-    \item \textbf{Split}: How green time (or phase time) is divided among phases or movements within a cycle, usually based on traffic volume.
-    \item \textbf{Offset}: Time shift between matching signal events at nearby intersections along a road, used to coordinate lights so traffic can move through several intersections without stopping (\textit{green wave}).
-    \item \textbf{Minimum and maximum green times}: A minimum green gives queued or starting vehicles enough time to begin moving safely; a maximum green caps how long a phase can stay green so other directions are not left waiting too long.
+    \item \textbf{Cycle length}: time required to complete one full sequence of phases. Longer cycles lose less time to switching but impose longer waits.
+    \item \textbf{Split}: proportion of time each phase receives in the plan, usually optimized based on typical demand.
+    \item \textbf{Minimum green}: each green state holds green at least this long, so vehicles can start moving safely.
+    \item \textbf{Maximum green}: no phase stays green beyond this, capping the wait of the other directions.
+    \item \textbf{Intergreen times}: regulates the required clearance time between conflictin groups' green times.
 \end{itemize}
+A fixed set of \textbf{transition sequences} defines a sequence of phases required to safely bring the intersection from one main green state to another: groups losing green show \emph{yellow}, then \emph{red}. Entering groups may show \emph{red-yellow} before green. Groups that are permitted in both states keep green. When the required safety gap exceeds the yellow and red-yellow times, the remainder is an \emph{all-red} clearance interval during which all of the involved conflicting groups show red, giving the junction time to empty.
 
-Changing from one phase or set of active groups to another takes time and follows a set \textbf{transition sequence}. Groups whose green is ending (\textit{stopping} groups) usually show \textbf{yellow} before turning \textbf{red} so drivers can stop safely or clear the junction. Groups that stay on (\textit{staying} groups) can keep green if allowed in the next state, while newly starting groups (\textit{entering} groups) may show \textbf{red-yellow} (where used) just before turning green.
+\subsection{Intergreen Times}
 
-\subsection{Intergreen Matrices for Safety}
-
-To prevent crashes when switching phases—especially when the order of phases is not fixed in advance—controllers use an \textbf{intergreen matrix}. For a stopping movement or signal group $i$ and a conflicting starting movement or signal group $j$, the intergreen time $I_{i,j}$ (or $k(i \to j)$) is the minimum time (in seconds) between the end of green for $i$ and the start of green for $j$. Non-conflicting pairs do not need an intergreen gap.
-
-In practice (following guidelines such as German RiLSA), intergreen times can be computed from intersection geometry, conflict points, turning curves and speeds, vehicle length, and safety buffers rather than picked by guesswork. Roughly, enough time must pass for a vehicle leaving the conflict point (plus its length) to clear the zone at its clearing speed, accounting for how long an entering vehicle takes to reach the conflict point from the stop line. A simple example—using clearing distance $d_{\text{clear}}$, clearing speed $v_{\text{clear}}$, and a safety margin $\Delta t_{\text{safe}}$—is:
+When the controller switches phases, if there are conflicting outgoing and incoming groups, they need to be separated in time. The \textbf{intergreen time} $I_{i,j}$ is the minimum number of seconds between the end of green of outgoing group $i$ and the start of green of conflicting incoming group $j$ (Figure~\ref{fig:intergreen-timeline}); non-conflicting pairs need no gap, thus they get no intergreen time. Guidelines such as the German RiLSA \cite{fgsv2015rilsa} compute $I_{i,j}$ from the intersection geometry: the time for the last outgoing (clearing) vehicle to reach the conflict point and pass it by its own length, reduced by the time an entering vehicle needs to reach the conflict point from its stop line,
 \[
-I_{i,j} = \left\lceil \frac{d_{\text{clear}}}{v_{\text{clear}}} + \Delta t_{\text{safe}} \right\rceil.
+I_{i,j} = \left\lceil t_{\mathrm{y}} +
+\frac{s_{\mathrm{out}} + l_{\mathrm{veh}}}{v_{\mathrm{out}}}
+- \frac{s_{\mathrm{in}}}{v_{\mathrm{in}}} \right\rceil,
 \]
-For instance, if $d_{\text{clear}} = 20\,\text{m}$, $v_{\text{clear}} \approx 13.9\,\text{m/s}$ ($50\,\text{km/h}$), and $\Delta t_{\text{safe}} = 2\,\text{s}$, we get $\lceil 20 / 13.9 + 2 \rceil = \lceil 3.44 \rceil = 4\,\text{s}$. For signal groups made up of multiple movements, taking the largest intergreen value over conflicting movement pairs keeps every movement safe. When several groups start in a switch, each entering group $j$ waits at least $\max_{i \in \mathcal{S}} I_{i,j}$ (including any red-yellow time) after green ends on stopping groups $\mathcal{S}$.
+where $t_{\mathrm{y}}$ is the yellow time, $l_{\mathrm{veh}}$ the vehicle length, and $s_{\mathrm{out}}$, $v_{\mathrm{out}}$ (and $s_{\mathrm{in}}$, $v_{\mathrm{in}}$ respectively) the distance from the stop line to the conflict point, and the speed, of the \emph{clearing} vehicle leaving (respectively the \emph{entering} vehicle approaching) the conflict point.
 
 \begin{figure}[htbp]
     \centering
-    \begin{tikzpicture}[
-        >=Latex,
-        font=\footnotesize
-    ]
-        % Time axis
+    \begin{tikzpicture}[>=Latex, font=\footnotesize]
         \draw[->] (0, 0) -- (10.5, 0) node[right] {time $t$ [s]};
         \draw (1.5, -0.08) -- (1.5, 0.08) node[below=4pt] {$t_0$ (green ends)};
 
-        % Clearing group i
         \node[anchor=east, font=\bfseries] at (-0.2, 1.3) {Clearing group $i$};
         \fill[green!65!black!75] (0, 1.05) rectangle (1.5, 1.55) node[midway, white, font=\scriptsize\bfseries] {Green};
         \fill[yellow!85!orange] (1.5, 1.05) rectangle (3.3, 1.55) node[midway, black, font=\scriptsize\bfseries] {Yellow};
         \fill[red!75!black] (3.3, 1.05) rectangle (10.0, 1.55) node[midway, white, font=\scriptsize\bfseries] {Red};
 
-        % Intergreen bracket I_{i,j}
         \draw[<->, thick, blue!70!black] (1.5, 1.8) -- (5.7, 1.8) node[midway, above, font=\scriptsize\bfseries] {Intergreen $I_{i,j}$};
         \draw[dotted, blue!60] (1.5, 1.55) -- (1.5, 1.85);
         \draw[dotted, blue!60] (5.7, 1.55) -- (5.7, 1.85);
 
-        % Entering group j
         \node[anchor=east, font=\bfseries] at (-0.2, 0.55) {Entering group $j$};
         \fill[red!75!black] (0, 0.3) rectangle (4.2, 0.8) node[midway, white, font=\scriptsize\bfseries] {Red};
         \fill[orange!85!yellow] (4.2, 0.3) rectangle (5.7, 0.8) node[midway, black, font=\scriptsize\bfseries] {R-Y};
         \fill[green!65!black!75] (5.7, 0.3) rectangle (10.0, 0.8) node[midway, white, font=\scriptsize\bfseries] {Green};
     \end{tikzpicture}
-    \caption{Timing between a stopping group $i$ and a conflicting entering group $j$, keeping at least the intergreen gap $I_{i,j}$.}
+    \caption{An example safe transition keeping all requirements discussed earlier.}
     \label{fig:intergreen-timeline}
 \end{figure}
 
-\subsection{Sensors, Observability, and Performance Metrics}
+In phase plans intergreen times are typically organized into tables called \textbf{intergreen matrices}, where rows represent incoming groups, columns represent outgoing ones, and cells are either \emph{empty} (the two groups are compatible), or contain the corresponding \emph{intergreen time}. We will not illustrate intergreen matices with a synthetic example, instead we are going to provide the reader with the actual intergreen matrix used by the intersection studied in this thesis in the Problem Statement.
 
-In real intersections, controllers usually do not see exact vehicle positions everywhere; instead, they read \textbf{point or zone sensors} like inductive loops, radar, or cameras. Loop detectors placed along a lane (for example, near the entry, further ahead/advance, or at the stop line) give standard readings over each time step:
+\subsection{Detectors and Performance Metrics}
+
+Real controllers cannot observe vehicle positions directly; they read various sensors such as inductive loops, radar, or cameras. Loop detectors on a lane report, per interval:
 \begin{itemize}
-    \item \textbf{Vehicle count}: How many vehicles cross the detector during the interval.
-    \item \textbf{Occupancy}: Share of time a vehicle is over the detector.
-    \item \textbf{Speed and time gap}: Measured speeds and the time passed (gap) since the last vehicle crossed.
-    \item \textbf{Input--output count estimate}: Estimating how many vehicles are on a road segment by subtracting vehicles that pass the stop line from vehicles that pass an entry detector—a practical way to estimate queue/vehicle load from sensors alone.
+    \item \textbf{Vehicle count}: vehicles crossing the detector.
+    \item \textbf{Occupancy}: share of time a vehicle is staying over the detector.
+    \item \textbf{Speed and time gap}: measured speeds and time since the last vehicle.
 \end{itemize}
 
-To judge how well a signal controller works, engineers look at flow measures and wider impacts:
+A controller is usually judged by some of these:
 \begin{itemize}
-    \item \textbf{Delay}: Extra travel time compared to driving freely without stops or slowdowns.
-    \item \textbf{Queue length and spillback}: How many vehicles are waiting in line (or how far the line stretches); long queues can block upstream intersections (\textit{spillback}).
-    \item \textbf{Throughput}: Number of vehicles clearing the intersection per unit of time.
-    \item \textbf{Stops, fuel use, and emissions}: How often vehicles stop and idle, which drives fuel use and emissions such as $\text{CO}_2$.
-    \item \textbf{Fairness and switching stability}: Keeping wait times reasonable across all approaches and avoiding constant phase switching that wastes time in transitions.
+    \item \textbf{Waiting time}: the time a vehicle spends below a small speed threshold, directly measured per vehicle.
+    \item \textbf{Queue length}: vehicles waiting in line.
+    \item \textbf{Throughput}: the number of vehicles passing through the intersection per unit of time.
+    \item \textbf{Stops, fuel use, and emissions}: stops and idling affect fuel use and CO$_2$;
+    \item \textbf{Fairness and switching stability}: reasonable waits across all lanes, without chaotic phase switching.
 \end{itemize}
+These points of view form the basis for the objectives and evaluation metrics of this work.
 
-\begin{figure}[htbp]
-    \centering
-    \begin{tikzpicture}[
-        >=Latex,
-        font=\footnotesize,
-        det/.style={rectangle, draw, fill=yellow!60!orange, minimum width=0.65cm, minimum height=0.4cm, font=\scriptsize\bfseries},
-        blk/.style={rectangle, draw, rounded corners, fill=gray!10, align=center, minimum height=1.1cm, inner sep=7pt, text width=4.4cm}
-    ]
-        % Road lane
-        \draw[thick, gray!70] (0, 1.45) -- (6.8, 1.45);
-        \draw[thick, gray!70] (0, 0.70) -- (6.8, 0.70);
-        \draw[very thick, black] (6.1, 0.70) -- (6.1, 1.45);
-        \node[above=2pt, font=\scriptsize] at (6.1, 1.45) {stopline};
-
-        % Detectors
-        \node[det] (d1) at (0.9, 1.075) {E};
-        \node[det] (d2) at (3.3, 1.075) {A};
-        \node[det] (d3) at (5.5, 1.075) {S};
-
-        \node[below=4pt of d1, font=\scriptsize] {entry};
-        \node[below=4pt of d2, font=\scriptsize] {advance};
-        \node[below=4pt of d3, font=\scriptsize] {stop};
-
-        % Sensing pipeline
-        \node[blk] (agg) at (9.8, 1.075) {Detector Aggregation\\{\scriptsize count, occupancy, speed, gap,\\input--output count estimate}};
-    \end{tikzpicture}
-    \caption{Example detector layout along a lane (\textit{entry}, \textit{advance}, \textit{stopline}) feeding summary features to the controller.}
-    \label{fig:detector-sensing}
-\end{figure}
-
-\subsection{Connection to Reinforcement Learning}
-
-These traffic engineering concepts map directly onto how an RL controller is set up:
+\section{Connection to reinforcement learning.}
+The described concepts allow us to define the correspondence between the training environment and the intersection:
 \begin{itemize}
-    \item \textbf{Actions and phases}: Depending on the setup, an action can pick the next valid phase, extend or end the current phase, or set green times in a schedule.
-    \item \textbf{Safety and timing rules}: Because an RL agent tries many actions during training, safety rules—intergreen times, valid phase combinations, and minimum/maximum green limits—are usually handled by a fixed transition/safety layer rather than left only to reward penalties.
-    \item \textbf{Observations}: The agent's state can use detector summaries (matching real sensor limits) or richer simulation data when available.
-    \item \textbf{Rewards and trade-offs}: Goals like delay, queues, throughput, fairness, switching frequency, and emissions can be combined into a single reward or kept as separate objectives when studying trade-offs.
+    \item \textbf{Actions}: select the next valid green state;
+    \item \textbf{Safety and timing rules}: intergreen times, minimum green, phase compatibility and safe transition sequences are enforced programmatically by the environment, not simply encouraged by reward penalties;
+    \item \textbf{Observations}: detector-level aggregated statistics describing the state of the environment;
+    \item \textbf{Objectives}: some of the metrics above defined numerically and combined into a reward vector.
 \end{itemize}
-
 
 
 
