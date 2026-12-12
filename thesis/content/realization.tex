@@ -1,0 +1,151 @@
+\chapter{Realization}
+
+This chapter introduces the main work done in the framework of this thesis. We begin by introducing the specific intersective we considered in this work and then formally define the problem using terms we introduced in the previous chapter. 
+
+We then describe the methods we tried out during the experiments. This chapter will give a short introduction of their theoretical background, as well as a general description of their usage in this work.
+
+Finally, we take a look at the technical details of the implementation, the tools we used and the design choices we made.
+
+\section{Problem Statement}
+\label{sec:problem}
+
+Throughout this section, $g$ denotes an allowed green state and $x$ a summarized state of the environment as defined in the previous chapter for MOMDP. The action $a$ is the index of the selected green state.
+
+\subsection{The Intersection and the Catalogue}
+\label{sec:intersection}
+
+We consider a single intersection $J$ composed of two intersecting roads, one (main road) with 3 lanes per direction, another (side road) with 1 lane per direction. Each incoming lane has an induction loop 25 m before the stop line. 
+
+The intersection's work is configured by a \emph{catalogue} of allowed phases, featuring:
+
+\begin{itemize}
+    \item a set $G = \{g_i\}_{i=1}^{n}, n=12$ of \emph{green states} each assigning a color to every traffic light in the intersection, subject to safety requirements. Simultaneous green movement must be compatible, or related by an unambiguous right of way: \emph{priority} and \emph{permissive} green.
+    \item for each ordered pair $(g_i,g_j), i \neq j$ a fixed \emph{transition sequence} of intermediate phases with fixed durations, allowing a safe transition.
+\end{itemize}
+
+The sole task of the trained model is to sugegst the most appropriate \emph{next green state} in the current state, choosing from the set $a = \{1,...,n\}$ of green state idices. The environment handles minimal green times, intergreen times, and transition sequences.
+
+\clearpage
+\begin{figure}[p]
+    \centering
+    \includegraphics[width=0.6\textwidth]{figures/intersection.png}
+    \caption{The intersection used in this work. Yellow objects are the induction loops.}
+    \label{fig:intersection}
+\end{figure}
+\begin{figure}[p]
+    \centering
+    \includegraphics[width=0.6\textwidth]{figures/001_R3C2_C_flows.png}
+    \caption{Movements allowed in the intersection.}
+    \label{fig:movements}
+\end{figure}
+
+\clearpage
+\begin{figure}[tbp]
+    \centering
+    \includegraphics[width=0.8\textwidth]{figures/001_R3C2_C_intergreen_matrix.png}
+    \caption{Intergreen times between the signal groups.}
+    \label{fig:intergreen}
+\end{figure}
+
+\FloatBarrier
+\subsection{Environment Dynamics}
+\label{sec:dynamics}
+
+The problem is an MOMDP whose transition structure is defined by the catalogue. At each decision point the environment is in some green state $g_i$, and the selected action $a$ triggers
+\begin{enumerate}
+    \item \textbf{minimum green hold:} $g_i$ is being held until it has been active for at least $t_{\min} = 5$\,s in total since the last swtich. Apart from the first few seconds of the simulation this is more of a formality, as the agent is being asked for the next action only after the minimum green has passed.
+    \item \textbf{intergreen transition:} if $a \neq i$, the fixed
+    intergreen sequence from $g_i$ to $g_a$ is executed.
+    \item \textbf{target green:} $g_a$ is activated and held for at
+    least $t_{\min}$ seconds, after which the next decision is taken.
+\end{enumerate}
+
+Hence, one action spans a variable number of simulated seconds,
+\begin{equation}
+    \Delta t(a) \;=\; t_{\min} \;+\;
+    \begin{cases}
+        0, & a = i,\\[2pt]
+        \bigl|I(g_i \to g_a)\bigr|, & a \neq i,
+    \end{cases}
+    \label{eq:elapsed}
+\end{equation}
+where $\bigl|I(g_i \to g_a)\bigr|$ is the duration of the transition sequence. The first action of an episode additionally holds the initial state until its minimum green has passed.
+
+During the simulation, with intergreen seconds included, the reward components introduced later are measured second by second, so that the episode's return reflects the whole elapsed time.
+
+Episodes last $T = 900$ simulated seconds. Reaching the horizon happens by a \emph{truncation}, not getting to a terminal state: the intersection would keep operating. Demand is randomized in each episode:
+\begin{itemize}
+    \item First, a flow rate is being drawn from a configurable range, with departure times being spread evenly over the episode with random jitter.
+    \item Each vehicle receives a destination sampled from the movements available for its lane;
+    \item a \emph{traffic seed} is used to fix the rates, departure times, and simulator randomness, so that controllers evaluated on the same seed face identical traffic. Evaluation uses seed ranges disjoint from training.
+\end{itemize}
+
+\subsection{Actions, Observations, and Reward}
+\label{sec:reward}
+
+\paragraph{Actions.}
+The action space is $\mathcal{A} = \{1, \dots, n\}$. At each decision
+point the controller selects the next green state, potentially deciding to stay in the current phase for another $t_{min}$ seconds.
+
+\paragraph{Observations.}
+The observation is constructed only from the signals a real controller could have:
+\begin{itemize}
+    \item the current green state, one-hot over the catalogue,
+    \item the time spent in the current state,
+    \item per-detector vehicle count, occupancy, and mean speed,
+    averaged over the measured seconds of the previous action interval,
+    \item per incoming lane, the time elapsed since the lane was last green,
+    \item the same statistics from up to $k-1$ earlier intervals, forming a short observation history.
+\end{itemize}
+Each round of experiments uses a specific subset of these. The Results chapter describes each round's configuration. Individual vehicle level statistics are used only in rewards, the observations use exclusively detector level information, forcing the models to learn to operate in a setting close to real world.
+
+\paragraph{Reward.}
+The reward is a $d$-dimensional vector, one component per selected
+objective. Component $k$ sums the per-second measurement $m_k$ over
+every simulated second of the action, intergreen seconds included, and
+rescales them by a fixed constant $s_k$:
+\begin{equation}
+    r_t^{(k)} = \frac{1}{s_k} \sum_{\tau \in \text{action }} m_k(\tau).
+    \label{eq:scaled-sum}
+\end{equation}
+We deliberately do not divide out the time, letting action length contribute to the reward. The scale coefficients are set per component and per training run, in order to bring them to closer magnitudes.
+
+\paragraph{Reward components.}
+The environment implements the selectable reward components listed in the table below. A reward is then specified by choosing $d$ components together with their scaling coefficients $s_k$. No scalar weight vector for the components is set in advance: finding a good operating preference is left to the evaluation step.
+
+\begin{table}[htbp]
+    \centering
+    \caption{Implemented reward components (per second, maximization
+    convention).}
+    \label{tab:objectives}
+    \begin{tabular}{|ll|}
+        \hline
+        Component & Measurement \\
+        \hline
+        CO$_2$ & $-$ (emissions on incoming lanes $+$ $c_{\mathrm{idle}} B$) \\
+        Queue length & $-$ (halted vehicles $+$ $B$) \\
+        Waiting time & $-$ mean waiting time on incoming lanes \\
+        Throughput & served vehicles \\
+        Average speed & mean detector speed \\
+        Main-road waiting & $-$ $(H_{\mathrm{main}} + B_{\mathrm{main}})$ \\
+        Side-road starvation & $-$ $\max_{v \in \text{side}} w_v$ \\
+        Time-in-state penalty & $0$ below a threshold, growing after \\
+        \hline
+    \end{tabular}
+\end{table}
+where $H$ = halted vehicles, $B$ = backlog vehicles, $w_v$ = accumulated waiting time of vehicle $v$.
+
+When an approach's lanes are full, the simulator holds arriving vehicles in an insertion queue. The \emph{insertion backlog} $B$ counts the vehicles waiting to enter the network so that we do not underestimate the costs due to simulator behavior.
+
+Independently of the reward, the environment records per-second KPI's such as total waiting, CO$_2$, throughput, mean speed, main- and side-road waiting for every episode. We use these metrics in the evaluations of the Results chapter to avoid models exploiting their reward appear overy effective.
+
+\subsection{Formal Problem Statement}
+
+We collect all of the above into a single formal problem statement that each model tries to solve withing one training run, illustrating the connection between the applied problem we studied and the theoretical background introduced earlier.
+
+\begin{problem}[Adaptive next green-state selection]
+Given the intersection $J$ with its catalogue $(G, I)$ consisting of the green states $G$ and the intergreen sequences $I$, the time horizon $T$, the demand distribution $\mathcal{D}$, and the objectives $\mathbf{r}: X \times A \to \mathbb{R}^d$ as defined above, find, for the MOMDP induced by the environment dynamics, a set of policies approximating the Convex Coverage Set with respect to the family of linear scalarizations $\mathcal{W}$, such that $\forall \mathbf{w} \in \mathcal{W}$ the set contains a policy that is (near-)optimal for the scalarized objective $V_{\mathbf{w}}^{\pi}$ under the SER criterion.
+\end{problem}
+
+
+
