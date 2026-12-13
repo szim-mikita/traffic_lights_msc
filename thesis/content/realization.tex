@@ -147,5 +147,127 @@ We collect all of the above into a single formal problem statement that each mod
 Given the intersection $J$ with its catalogue $(G, I)$ consisting of the green states $G$ and the intergreen sequences $I$, the time horizon $T$, the demand distribution $\mathcal{D}$, and the objectives $\mathbf{r}: X \times A \to \mathbb{R}^d$ as defined above, find, for the MOMDP induced by the environment dynamics, a set of policies approximating the Convex Coverage Set with respect to the family of linear scalarizations $\mathcal{W}$, such that $\forall \mathbf{w} \in \mathcal{W}$ the set contains a policy that is (near-)optimal for the scalarized objective $V_{\mathbf{w}}^{\pi}$ under the SER criterion.
 \end{problem}
 
+\section{Proposed Solution}
 
+The Methodology chapter announced two specific instances of the two conditioning mechanisms: the value-based Envelope Q-Learning, and the episodic Pareto-Conditioned Networks. After a single training run each of them provides a set of policies in the sense of the problem statement: a family conditioned on the trade-off, whose members approximate the CCS under the linear scalarizations in $\mathcal{W}$.
+
+\subsection{Envelope Q-Learning}
+
+This section describes Envelope Q-Learning based on \cite{yang2019generalized}. Its main idea is that, apart from selecting the per-episode preferences used while acting, each update samples multiple (four by default) auxiliary weight vectors $W_s$ and computes the target from the best action--preference pair, so that one training run yields the whole family of policies.
+
+\begin{algorithm}[H]
+\caption{Envelope Q-Learning}
+\label{alg:envelope}
+\begin{algorithmic}[1]
+\State \textbf{Initialize:}
+    \Statex $\mathbf{Q}(x, a, \mathbf{w}; \theta)$, target copy
+    $\theta^{-} \gets \theta$, replay buffer $\mathcal{D}$,
+    \Statex discount $\gamma$, preference distribution
+    $\mathcal{D}_{\mathbf{w}}$ over $\mathcal{W}$
+\For{each episode}
+    \State \textbf{Preference:} sample $\mathbf{w} \sim
+    \mathcal{D}_{\mathbf{w}}$, fixed for the episode
+    \For{$t = 0, \dots, T-1$}
+        \State \textbf{Action selection:} choose $a_t$
+        $\varepsilon$-greedily w.r.t.\
+        $\mathbf{w}^{\top} \mathbf{Q}(x_t, a, \mathbf{w}; \theta)$
+        \State \textbf{Act:} execute $a_t$; observe $\mathbf{r}_{t+1}$
+        and $x_{t+1}$
+        \State \textbf{Store:} $(x_t, a_t, \mathbf{r}_{t+1}, x_{t+1})$
+        in $\mathcal{D}$ (without the preference)
+        \If{update step}
+            \State \textbf{Batch:} sample $B$ transitions
+            $(x_t, a_t, \mathbf{r}_{t+1}, x_{t+1}) \sim \mathcal{D}$,
+            \State prioritized by TD error
+            \State \textbf{Preferences:} sample
+            $W_s = \{\mathbf{w}_1, \dots, \mathbf{w}_4\} \sim
+            \mathcal{D}_{\mathbf{w}}$, fresh at every update
+            \For{each sampled transition and each
+            $\mathbf{w}_i \in W_s$}
+                \State \textbf{Select:}
+                $(\hat{a}, \hat{\mathbf{w}}) \in \arg\max_{a,\;
+                \mathbf{w}' \in W_s} \mathbf{w}_i^{\top}
+                \mathbf{Q}(x_{t+1}, a, \mathbf{w}'; \theta)$
+                \State \textbf{Target:}
+                $\mathbf{y}_t(\mathbf{w}_i) \gets \mathbf{r}_{t+1} +
+                \gamma\, \mathbf{Q}(x_{t+1}, \hat{a}, \hat{\mathbf{w}};
+                \theta^{-})$
+            \EndFor
+            \State \textbf{Update:} one gradient step on
+            $\mathcal{L}(\theta)$, Eq.~\eqref{eq:envelope-loss}
+            \State \textbf{Lag:} periodically $\theta^{-} \gets \theta$
+        \EndIf
+    \EndFor
+\EndFor
+\State \textbf{Policy extraction:} $\pi_{\mathbf{w}}(x) \in
+\arg\max_{a} \mathbf{w}^{\top} \mathbf{Q}(x, a, \mathbf{w}; \theta)$,
+one policy per $\mathbf{w} \in \mathcal{W}$
+\end{algorithmic}
+\end{algorithm}
+Since the preference is an input to the network rather than an integral part of a stored transition, each update trains every sampled transition under all four preferences of $W_s$ with one next state and target per transition with a single gradient step minimizing the mean squared error over all $|W_s| \cdot B$ pairs,
+\begin{equation}
+    \mathcal{L}(\theta)
+    = \EX_{\substack{(x_t, a_t, \mathbf{r}_{t+1}, x_{t+1})
+    \sim \mathcal{D} \\ \mathbf{w}_i \sim \mathcal{D}_{\mathbf{w}}}}
+    \Bigl[ \bigl\| \mathbf{Q}(x_t, a_t, \mathbf{w}_i; \theta)
+    - \mathbf{y}_t(\mathbf{w}_i) \bigr\|_2^2 \Bigr],
+    \label{eq:envelope-loss}
+\end{equation}
+Episodes end by truncation rather than termination, so the target uses its discounted term at the final transition too. The per-decision discount approximates the undiscounted objective of the problem statement ($\gamma = 0.99$). One round instead discounts each transition by the elapsed time of its action, $\gamma^{\Delta t / t_{\min}}$, making the discount proportional to elapsed time rather than to the number of decisions.
+
+Going over $\mathbf{w} \in \mathcal{W}$ after training induces one greddy policy per preference. The family produced this way approximates the Convex Coverage Set.
+
+\subsection{Pareto-Conditioned Networks}
+
+The main structural difference between Envelope and PCN \cite{reymond2022pareto} is that, while former learns the probem's Q-function from separate transitions, the latter learns a policy from whole episodes. The policy $\pi(a \mid x, \mathbf{d}, h; \theta)$ is conditioned on a \emph{command} consisting of the desired return $\mathbf{d} \in \mathbb{R}^d$ and the remaining horizon $h$, and trained to solve a classification problem on stored episodes, turning moving targets of RL into supervised learning's fixed ones.
+
+Along an episode the command tracks the remainder of the task,
+\begin{equation}
+    \mathbf{d} \leftarrow \mathbf{d} - \mathbf{r}_t,
+    \qquad
+    h \leftarrow \max(h - 1, 1),
+    \label{eq:pcn-command}
+\end{equation}
+so the network is always conditioned on the return still to be
+achieved. The command for a new episode is sampled from past
+performance: a non-dominated return among the stored episodes,
+increased on one random objective by a uniform bonus bounded by the
+spread of the non-dominated returns --- the mechanism that pushes
+the commands, and with them the pursued returns, toward the Pareto
+front. The episode buffer is pruned to keep trajectories that are
+non-dominated and spread over the objective space.
+
+Updates replay stored episodes: each update samples episodes and a
+transition within each, takes the realized return-to-go and the
+remaining decisions as the command, and increases the likelihood of
+the action that achieved it,
+\begin{equation}
+    \mathcal{L}(\theta)
+    = -\, \mathbb{E}\bigl[ \log \pi\bigl(a_t \mid x_t,
+    \mathbf{d}_t, h_t; \theta\bigr) \bigr].
+    \label{eq:pcn-loss}
+\end{equation}
+Returns are undiscounted episodic sums ($\gamma = 1$): the SER
+objective of the problem statement at the horizon $T$, optimized
+literally. During training, actions are sampled from the network's
+confidence scores --- a softmax policy --- and in the reported runs
+additionally replaced by random green states with probability
+$\varepsilon$, with the schedules in the results chapter; at
+execution the action is the argmax, deterministic per command.
+
+Sweeping the commands after training yields one policy per desired
+return; the method pursues the whole front, and under the linear
+scalarizations of the problem statement the attained family
+approximates the Convex Coverage Set.
+
+Both methods plug into the interface of the problem statement: the
+observation of the environment-dynamics subsection is the network
+input, the chosen action is the next green state, and the reward
+vector of the previous section is the training signal. The concrete
+wiring --- how observations are built, how the training loop drives
+the simulator, and the tooling that produced and checked the reported
+runs --- is the subject of the next section, and every hyperparameter
+of every reported run is listed with the experiments.
+
+\subsection{Implementation}
 
