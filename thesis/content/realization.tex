@@ -178,7 +178,7 @@ This section describes Envelope Q-Learning based on \cite{yang2019generalized}. 
         \If{update step}
             \State \textbf{Batch:} sample $B$ transitions
             $(x_t, a_t, \mathbf{r}_{t+1}, x_{t+1}) \sim \mathcal{D}$,
-            \State prioritized by TD error
+            \Statex \qquad \qquad prioritized by TD error
             \State \textbf{Preferences:} sample
             $W_s = \{\mathbf{w}_1, \dots, \mathbf{w}_4\} \sim
             \mathcal{D}_{\mathbf{w}}$, fresh at every update
@@ -215,59 +215,63 @@ Since the preference is an input to the network rather than an integral part of 
 \end{equation}
 Episodes end by truncation rather than termination, so the target uses its discounted term at the final transition too. The per-decision discount approximates the undiscounted objective of the problem statement ($\gamma = 0.99$). One round instead discounts each transition by the elapsed time of its action, $\gamma^{\Delta t / t_{\min}}$, making the discount proportional to elapsed time rather than to the number of decisions.
 
-Going over $\mathbf{w} \in \mathcal{W}$ after training induces one greddy policy per preference. The family produced this way approximates the Convex Coverage Set.
+Going over $\mathbf{w} \in \mathcal{W}$ after training induces one greedy policy per preference. The family produced this way approximates the Convex Coverage Set.
 
 \subsection{Pareto-Conditioned Networks}
 
-The main structural difference between Envelope and PCN \cite{reymond2022pareto} is that, while former learns the probem's Q-function from separate transitions, the latter learns a policy from whole episodes. The policy $\pi(a \mid x, \mathbf{d}, h; \theta)$ is conditioned on a \emph{command} consisting of the desired return $\mathbf{d} \in \mathbb{R}^d$ and the remaining horizon $h$, and trained to solve a classification problem on stored episodes, turning moving targets of RL into supervised learning's fixed ones.
+This section describes Pareto-Conditioned Networks based on \cite{reymond2022pareto}. Its main idea is that complete episodes are stored with their real returns and then learned on. The policy $\pi(a \mid x, \mathbf{d}, h; \theta)$, conditioned on the desired return $\mathbf{d} \in \mathbb{R}^d$ and the remaining horizon $h$, is being trained as a classification problem on the actions that achieved the recorded returns, so that one training run yields the whole family of policies.
 
-Along an episode the command tracks the remainder of the task,
-\begin{equation}
-    \mathbf{d} \leftarrow \mathbf{d} - \mathbf{r}_t,
-    \qquad
-    h \leftarrow \max(h - 1, 1),
-    \label{eq:pcn-command}
-\end{equation}
-so the network is always conditioned on the return still to be
-achieved. The command for a new episode is sampled from past
-performance: a non-dominated return among the stored episodes,
-increased on one random objective by a uniform bonus bounded by the
-spread of the non-dominated returns --- the mechanism that pushes
-the commands, and with them the pursued returns, toward the Pareto
-front. The episode buffer is pruned to keep trajectories that are
-non-dominated and spread over the objective space.
-
-Updates replay stored episodes: each update samples episodes and a
-transition within each, takes the realized return-to-go and the
-remaining decisions as the command, and increases the likelihood of
-the action that achieved it,
+\begin{algorithm}[H]
+\caption{Pareto-Conditioned Networks}
+\label{alg:pcn}
+\begin{algorithmic}[1]
+\State \textbf{Initialize:} $\pi(a \mid x, \mathbf{d}, h; \theta)$;
+    \Statex fill the episode buffer $\mathcal{E}$ with episodes of
+    random actions, pruned as below
+\While{training steps remaining}
+    \State \textbf{Update:} $G$ gradient steps on
+    Eq.~\eqref{eq:pcn-loss}, each done on a batch of $B$ samples
+    $(x_t, a_t, \mathbf{d}_t, h_t) \sim \mathcal{E}$ with
+    \Statex \quad an episode of $\mathcal{E}$ picked uniformly, then a
+    timestep $t$ within it picked uniformly, with $\mathbf{d}_t$ the
+    realized return-to-go and $h_t = T - t$
+    \State \textbf{Command:} sample a return
+    $\mathbf{R}$ from $\mathcal{E}$, set $\mathbf{d} \gets
+    \mathbf{R}$, $h \gets T$; increase one random objective
+    $o$ by a bonus $U(0, \sigma_o)$, with $\sigma_o$ the standard deviation of objective $o$ across the non-dominated returns
+    \For{$K$ episodes}
+        \For{$t = 0, \dots, T-1$}
+            \State \textbf{Action selection:} sample $a_t$ from the
+            softmax $\pi(\cdot \mid x_t, \mathbf{d}, h; \theta)$
+            \State \textbf{Act:} execute $a_t$; observe
+            $\mathbf{r}_{t+1}$ and $x_{t+1}$
+            \State \textbf{Track:} $\mathbf{d} \gets \mathbf{d} -
+            \mathbf{r}_{t+1}$, \quad $h \gets \max(h - 1, 1)$
+        \EndFor
+        \State \textbf{Store:} the trajectory and its return
+        $\mathbf{R} = \sum_{s=1}^{T} \mathbf{r}_s$ in
+        $\mathcal{E}$; prune so that the returns that are non-dominated
+        thus spreading over the objective space
+    \EndFor
+\EndWhile
+\State \textbf{Policy extraction:} $\pi_{\mathbf{d}}(x) \in
+\arg\max_{a} \pi(a \mid x, \mathbf{d}, T; \theta)$, one
+deterministic policy per command $\mathbf{d}$
+\end{algorithmic}
+\end{algorithm}
+with the loss function defined as:
 \begin{equation}
     \mathcal{L}(\theta)
-    = -\, \mathbb{E}\bigl[ \log \pi\bigl(a_t \mid x_t,
-    \mathbf{d}_t, h_t; \theta\bigr) \bigr].
+    = -\, \EX_{(x_t, a_t, \mathbf{d}_t, h_t) \sim \mathcal{E}}
+    \bigl[ \log \pi\bigl(a_t \mid x_t, \mathbf{d}_t, h_t;
+    \theta\bigr) \bigr],
     \label{eq:pcn-loss}
 \end{equation}
-Returns are undiscounted episodic sums ($\gamma = 1$): the SER
-objective of the problem statement at the horizon $T$, optimized
-literally. During training, actions are sampled from the network's
-confidence scores --- a softmax policy --- and in the reported runs
-additionally replaced by random green states with probability
-$\varepsilon$, with the schedules in the results chapter; at
-execution the action is the argmax, deterministic per command.
+which is a purely supervised objective, as the action realizing the reward is recorded from previous simulations. Returns are undiscounted episodic sums with $\gamma = 1$. The starting horizon is fixed at $T$ by design, as the problem defines an episode as a simulation with truncation at a fixed horizon. Thus the only part of the command varying in our case is $\mathbf{d}$ the desired reward. 
 
-Sweeping the commands after training yields one policy per desired
-return; the method pursues the whole front, and under the linear
-scalarizations of the problem statement the attained family
-approximates the Convex Coverage Set.
+After training sweeping over commands produces a family of greedy policies. These policies approximate the Convex Coverage Set.
 
-Both methods plug into the interface of the problem statement: the
-observation of the environment-dynamics subsection is the network
-input, the chosen action is the next green state, and the reward
-vector of the previous section is the training signal. The concrete
-wiring --- how observations are built, how the training loop drives
-the simulator, and the tooling that produced and checked the reported
-runs --- is the subject of the next section, and every hyperparameter
-of every reported run is listed with the experiments.
+Both methods use Adam as an optimizer on the losses above. The hyperparameters are listed per round in the Results chapter. In all runs, for both methods we additionally replace the selected action with a uniformly chosen random green state with probability $\varepsilon$ with start value, end value, and decay given per round, thus realising the $\varepsilon$-greedy policy to balance exploitation with exploration.
 
 \subsection{Implementation}
 
