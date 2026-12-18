@@ -64,11 +64,10 @@ doi       = {10.1109/CoDIT66093.2025.11321789}
 }
 
 @article{hayes2022practical,
-  author  = {Hayes, Conor F. and R{\aa}dstro{\"o}m, Mathias and Roijers, Diederik M. and Howley, Abhishek and Mannion, Patrick and Dazeley, Richard and Coffey, Adam and Perez-Ossa, Enrique},
+  author  = {Hayes, Conor F. and R{\u{a}}dulescu, Roxana and Bargiacchi, Eugenio and K{\"a}llstr{\"o}m, Johan and Macfarlane, Matthew and Reymond, Mathieu and Verstraeten, Timothy and Zintgraf, Luisa M. and Dazeley, Richard and Heintz, Fredrik and Howley, Enda and Irissappane, Athirai A. and Mannion, Patrick and Now{\'e}, Ann and Ramos, Gabriel and Restelli, Marcello and Vamplew, Peter and Roijers, Diederik M.},
   title   = {{A Practical Guide to Multi-Objective Reinforcement Learning and Planning}},
   journal = {Autonomous Agents and Multi-Agent Systems},
   volume  = {36},
-  number  = {1},
   pages   = {26},
   year    = {2022},
   doi     = {10.1007/s10458-022-09552-y}
@@ -113,7 +112,7 @@ doi       = {10.1109/CoDIT66093.2025.11321789}
   booktitle = {Proceedings of the 30th AAAI Conference on Artificial Intelligence (AAAI 2016)},
   pages     = {2094--2100},
   year      = {2016},
-  doi       = {10.1609/aaai.v30i5.11513}
+  doi       = {10.1609/aaai.v30i1.10295}
 }
 
 @inproceedings{abels2019dynamic,
@@ -131,20 +130,39 @@ doi       = {10.1109/CoDIT66093.2025.11321789}
   year      = {2019},
 }
 
-@article{alegre2023morlbaselines,
-  author  = {Alegre, Lucas N. and Bazzan, Ana L. C. and da Silva, Bruno C. and Roijers, Diederik M. and Now{\'e}, Ann and R{\"o}pke, Willem},
-  title   = {{MORL-Baselines: A Library for Multi-Objective Reinforcement Learning}},
-  journal = {arXiv preprint arXiv:2307.02557},
-  year    = {2023},
-  doi     = {10.48550/arXiv.2307.02557}
+@inproceedings{morl-baselines,
+	author = {Felten, Florian and Alegre, Lucas N. and Now{\'e}, Ann and Bazzan, Ana L. C. and Talbi, El Ghazali and Danoy, Gr{\'e}goire and Silva, Bruno C. {\relax da}},
+	title = {{A Toolkit for Reliable Benchmarking and Research in Multi-Objective Reinforcement Learning}},
+	booktitle = {Proceedings of the 37th Conference on Neural Information Processing Systems ({NeurIPS} 2023)},
+	year = {2023}
 }
 
-@misc{alegre2023mogymnasium,
-  author       = {Alegre, Lucas N. and R{\"o}pke, Willem and Roijers, Diederik M. and Now{\'e}, Ann and Bazzan, Ana L. C.},
-  title        = {{mo-gymnasium: A Library for Multi-Objective Reinforcement Learning}},
-  howpublished = {\url{https://github.com/LucasAlegre/mo-gymnasium}},
+@misc{mo_gymnasium,
+  author       = {Felten, Florian and Alegre, Lucas N. and Now{\'e}, Ann and Bazzan, Ana L. C. and Talbi, El Ghazali and Danoy, Gr{\'e}goire and da Silva, Bruno C.},
+  title        = {{MO-Gymnasium: Multi-Objective Gymnasium Environments for Reinforcement Learning}},
+  howpublished = {\url{https://github.com/Farama-Foundation/MO-Gymnasium}},
   year         = {2023},
-  note         = {Version 1.3.2}
+  note         = {Version 1.3.3}
+}
+
+@inproceedings{gymnasium,
+ author = {Towers, Mark and Kwiatkowski, Ariel and Balis, John and De Cola, Gianluca and Deleu, Tristan and Goul\~{a}o, Manuel and Andreas, Kallinteris and Krimmel, Markus and KG, Arjun and Perez-Vicente, Rodrigo and Terry, J and Pierr\'{e}, Andrea and Schulhoff, Sander and Tai, Jun Jet and Tan, Hannah and Younis, Omar G.},
+ booktitle = {Advances in Neural Information Processing Systems},
+ doi = {10.52202/085713-4916},
+ editor = {D. Belgrave and C. Zhang and H. Lin and R. Pascanu and P. Koniusz and M. Ghassemi and N. Chen},
+ publisher = {Curran Associates, Inc.},
+ title = {Gymnasium: A Standard Interface for Reinforcement Learning Environments},
+ url = {https://proceedings.neurips.cc/paper_files/paper/2025/file/d7ff1795e8527f6443371c3933bdb52b-Paper-Datasets_and_Benchmarks_Track.pdf},
+ volume = {38, Main Conference},
+ year = {2025}
+}
+
+@inproceedings{wegener2008traci,
+  author    = {Wegener, Axel and Pi{\'o}rkowski, Michal and Raya, Maxim and Hellbr{\"u}ck, Horst and Fischer, Stefan and Hubaux, Jean-Pierre},
+  title     = {{TraCI: An Interface for Coupling Road Traffic and Network Simulators}},
+  booktitle = {Proceedings of the 11th Communications and Networking Simulation Symposium (CNS '08)},
+  year      = {2008},
+  doi       = {10.1145/1400713.1400740}
 }
 
 @techreport{fgsv2015rilsa,
@@ -154,3 +172,108 @@ doi       = {10.1109/CoDIT66093.2025.11321789}
   address     = {K{\"o}ln},
   year        = {2015}
 }
+
+@techreport{koonce2008traffic,
+  author      = {Koonce, Peter and Rodegerdts, Lee A. and Lee, Kevin and Quayle, Shaun and Beaird, Scott and Braud, Cade and Bonneson, Jim and Tarnoff, Phil and Urbanik, Tom},
+  title       = {{Traffic Signal Timing Manual}},
+  institution = {United States Federal Highway Administration},
+  number      = {FHWA-HOP-08-024},
+  year        = {2008},
+  url         = {https://rosap.ntl.bts.gov/view/dot/800}
+}
+
+@book{luspay2012forgalomiranyitas,
+  author    = {Luspay, Tam{\'a}s and Tettamanti, Tam{\'a}s and Varga, Istv{\'a}n},
+  title     = {{Forgalomir{\'a}ny{\'i}t{\'a}s: K{\"o}z{\'u}ti j{\'a}rm{\H u}forgalom modellez{\'e}se {\'e}s ir{\'a}ny{\'i}t{\'a}sa}},
+  publisher = {Typotex Kiad{\'o}},
+  address   = {Budapest},
+  year      = {2012},
+  isbn      = {978-963-279-665-9}
+}
+
+@techreport{klein2006trafficdetector,
+  author      = {Klein, Lawrence A. and Mills, Milton K. and Gibson, David R. P.},
+  title       = {{Traffic Detector Handbook: Third Edition, Volume I}},
+  institution = {United States Federal Highway Administration},
+  number      = {FHWA-HRT-06-108},
+  year        = {2006},
+  url         = {https://rosap.ntl.bts.gov/view/dot/954}
+}
+
+@techreport{fhwa2004signalized,
+  title       = {{Signalized Intersections: Informational Guide}},
+  institution = {United States Federal Highway Administration},
+  number      = {FHWA-SA-13-027},
+  year        = {2013},
+  url         = {https://highways.dot.gov/sites/fhwa.dot.gov/files/2022-06/fhwasa13027.pdf}
+}
+
+@book{trb2022hcm,
+  title       = {{Highway Capacity Manual, 7th Edition: A Guide for
+                 Multimodal Mobility Analysis}},
+  publisher   = {National Academies of Sciences, Engineering, Medicine,Transportation Research Board},
+  year        = {2022}
+}
+
+@inproceedings{wei2018intellilight,
+  author    = {Wei, Hua and Zheng, Guanjie and Yao, Huaxiu and Li, Zhenhui},
+  title     = {{IntelliLight: A Reinforcement Learning Approach for
+                 Intelligent Traffic Light Control}},
+  booktitle = {Proceedings of the 24th ACM SIGKDD International Conference
+                 on Knowledge Discovery \& Data Mining},
+  year      = {2018},
+  pages     = {2496--2505},
+  doi       = {10.1145/3219819.3220096}
+}
+
+@misc{alegre2019sumorl,
+  author       = {Alegre, Lucas N.},
+  title        = {{SUMO-RL}},
+  year         = {2019},
+  publisher    = {GitHub},
+  journal      = {GitHub repository},
+  howpublished = {\url{https://github.com/LucasAlegre/sumo-rl}}
+}
+
+@inproceedings{kingma2015adam,
+  author    = {Kingma, Diederik P. and Ba, Jimmy},
+  title     = {{Adam: A Method for Stochastic Optimization}},
+  booktitle = {3rd International Conference on Learning Representations (ICLR)},
+  address   = {San Diego, CA},
+  year      = {2015},
+  url       = {https://arxiv.org/abs/1412.6980}
+}
+
+@inproceedings{paszke2019pytorch,
+  author    = {Paszke, Adam and Gross, Sam and Massa, Francisco and
+               Lerer, Adam and Bradbury, James and Chanan, Gregory and
+               Killeen, Trevor and Lin, Zeming and Gimelshein, Natalia and
+               Antiga, Luca and Desmaison, Alban and K{\"o}pf, Andreas and
+               Yang, Edward and DeVito, Zach and Raison, Martin and
+               Tejani, Alykhan and Chilamkurthy, Sasank and Steiner,
+               Benoit and Fang, Lu and Bai, Junjie and Chintala, Soumith},
+  title     = {{PyTorch: An Imperative Style, High-Performance Deep
+               Learning Library}},
+  booktitle = {Advances in Neural Information Processing Systems 32
+               (NeurIPS 2019)},
+  year      = {2019}
+}
+
+@inproceedings{alshiekh2018safe,
+  author    = {Alshiekh, Mohammed and Bloem, Roderick and Ehlers, R{\"u}diger and K{\"o}nighofer, Bettina and Niekum, Scott and Topcu, Ufuk},
+  title     = {{Safe Reinforcement Learning via Shielding}},
+  booktitle = {Proceedings of the Thirty-Second AAAI Conference on Artificial Intelligence (AAAI-18)},
+  year      = {2018},
+  doi       = {10.1609/aaai.v32i1.11797}
+}
+
+@techreport{webster1958traffic,
+  author      = {Webster, F. V.},
+  title       = {{Traffic Signal Settings}},
+  institution = {Road Research Laboratory},
+  type        = {Road Research Technical Paper},
+  address     = {London},
+  publisher   = {Her Majesty's Stationery Office},
+  year        = {1958}
+}
+

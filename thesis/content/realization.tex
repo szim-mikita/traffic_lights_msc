@@ -9,12 +9,10 @@ Finally, we take a look at the technical details of the implementation, the tool
 \section{Problem Statement}
 \label{sec:problem}
 
-Throughout this section, $g$ denotes an allowed green state and $x$ a summarized state of the environment as defined in the previous chapter for MOMDP. The action $a$ is the index of the selected green state.
-
 \subsection{The Intersection and the Catalogue}
 \label{sec:intersection}
 
-We consider a single intersection $J$ composed of two intersecting roads, one (main road) with 3 lanes per direction, another (side road) with 1 lane per direction. Each incoming lane has an induction loop 25 m before the stop line. 
+We consider a single intersection $J$ composed of two intersecting roads, one (main road) with 3 lanes per direction, another (side road) with 1 lane per direction as can be seen on Figures \ref{fig:intersection} and \ref{fig:movements}. Each incoming lane has an induction loop 25 m before the stop line. 
 
 The intersection's work is configured by a \emph{catalogue} of allowed phases, featuring:
 
@@ -22,6 +20,8 @@ The intersection's work is configured by a \emph{catalogue} of allowed phases, f
     \item a set $G = \{g_i\}_{i=1}^{n}, n=12$ of \emph{green states} each assigning a color to every traffic light in the intersection, subject to safety requirements. Simultaneous green movement must be compatible, or related by an unambiguous right of way: \emph{priority} and \emph{permissive} green.
     \item for each ordered pair $(g_i,g_j), i \neq j$ a fixed \emph{transition sequence} of intermediate phases with fixed durations, allowing a safe transition.
 \end{itemize}
+
+The pair is ordered because the two directions of a switch generally require different separations as the clearance path, clearance speed, and approach distance of each movement can differ based on the direction of the switch.
 
 The sole task of the trained model is to sugegst the most appropriate \emph{next green state} in the current state, choosing from the set $a = \{1,...,n\}$ of green state idices. The environment handles minimal green times, intergreen times, and transition sequences.
 
@@ -53,10 +53,10 @@ The sole task of the trained model is to sugegst the most appropriate \emph{next
 
 The problem is an MOMDP whose transition structure is defined by the catalogue. At each decision point the environment is in some green state $g_i$, and the selected action $a$ triggers
 \begin{enumerate}
-    \item \textbf{minimum green hold:} $g_i$ is being held until it has been active for at least $t_{\min} = 5$\,s in total since the last swtich. Apart from the first few seconds of the simulation this is more of a formality, as the agent is being asked for the next action only after the minimum green has passed.
-    \item \textbf{intergreen transition:} if $a \neq i$, the fixed
+    \item \textbf{Minimum green hold:} $g_i$ is being held until it has been active for at least $t_{\min} = 5$\,s in total since the last switch. Apart from the first few seconds of the simulation this is more of a formality, as the agent is being asked for the next action only after the minimum green has passed.
+    \item \textbf{Intergreen transition:} if $a \neq i$, the fixed
     intergreen sequence from $g_i$ to $g_a$ is executed.
-    \item \textbf{target green:} $g_a$ is activated and held for at
+    \item \textbf{Target green:} $g_a$ is activated and held for at
     least $t_{\min}$ seconds, after which the next decision is taken.
 \end{enumerate}
 
@@ -88,9 +88,9 @@ The action space is $\mathcal{A} = \{1, \dots, n\}$. At each decision
 point the controller selects the next green state, potentially deciding to stay in the current phase for another $t_{min}$ seconds.
 
 \paragraph{Observations.}
-The observation is constructed only from the signals a real controller could have:
+The observation is constructed only from the signals a real controller could measure:
 \begin{itemize}
-    \item the current green state, one-hot over the catalogue,
+    \item the current green state, one-hot encoded over the catalogue,
     \item the time spent in the current state,
     \item per-detector vehicle count, occupancy, and mean speed,
     averaged over the measured seconds of the previous action interval,
@@ -133,11 +133,11 @@ The environment implements the selectable reward components listed in the table 
         \hline
     \end{tabular}
 \end{table}
-where $H$ = halted vehicles, $B$ = backlog vehicles, $w_v$ = accumulated waiting time of vehicle $v$.
+where $H$ = halted vehicles, $B$ = backlog vehicles, $w_v$ = accumulated waiting time of vehicle $v$ and $c_{\mathrm{idle}}$ = idle emission rate.
 
 When an approach's lanes are full, the simulator holds arriving vehicles in an insertion queue. The \emph{insertion backlog} $B$ counts the vehicles waiting to enter the network so that we do not underestimate the costs due to simulator behavior.
 
-Independently of the reward, the environment records per-second KPI's such as total waiting, CO$_2$, throughput, mean speed, main- and side-road waiting for every episode. We use these metrics in the evaluations of the Results chapter to avoid models exploiting their reward appear overy effective.
+Independently of the reward, the environment records per-second Key Performance Indicators (KPI's) such as total waiting, CO$_2$, throughput, mean speed, main- and side-road waiting for every episode. We use these metrics in the evaluations of the Results chapter to avoid models exploiting their reward appear overy effective.
 
 \subsection{Formal Problem Statement}
 
@@ -271,15 +271,15 @@ which is a purely supervised objective, as the action realizing the reward is re
 
 After training sweeping over commands produces a family of greedy policies. These policies approximate the Convex Coverage Set.
 
-Both methods use Adam as an optimizer on the losses above. The hyperparameters are listed per round in the Results chapter. In all runs, for both methods we additionally replace the selected action with a uniformly chosen random green state with probability $\varepsilon$ with start value, end value, and decay given per round, thus realising the $\varepsilon$-greedy policy to balance exploitation with exploration.
+Both methods use Adam (Adaptive Moment Estimation) \cite{kingma2015adam} as an optimizer on the losses above. The hyperparameters are listed per round in the Results chapter. In all runs, for both methods we additionally replace the selected action with a uniformly chosen random green state with probability $\varepsilon$ with start value, end value, and decay given per round, thus realising the $\varepsilon$-greedy policy to balance exploitation with exploration.
 
 \subsection{Implementation}
 
-The implementation is in Python. The intersection is simulated using Simulation of Urban MObility (SUMO) connected to our Python code through either TraCI or libsumo, with the latter producing identical results at a $15$--$25$ times higher simulation speed on this junction. The environment is built using the Gymnasium interface and the networks are implemented in PyTorch. Both methods are instantiated from the \texttt{morl-baselines} library, which is never modified. All problem-specific code such as the environment, the $\varepsilon$-exploration logic and the model adapters is in this repository. The whole stack is packaged into a Docker image with a fixed SUMO version, allowing the user to run trainings with a single command and minimal setup.
+The implementation is in Python. The intersection is simulated using SUMO connected to our Python code through either TraCI or libsumo \footnote{TraCI drives a separate SUMO process over a TCP socket; libsumo is the same interface as an in-process library: identical results, no socket overhead, but no sumo-gui and no multiple clients.}, with the latter producing identical results at a $15$--$25$ times higher simulation speed on this junction. The environment is built using the Gymnasium interface and the networks are implemented in PyTorch \cite{paszke2019pytorch}. Both methods are instantiated from the \texttt{morl-baselines} library \cite{morl-baselines}, which is never modified. All problem-specific code such as the environment, the $\varepsilon$-exploration logic and the model adapters is in this repository. The whole stack is packaged into a Docker image with a fixed SUMO version, allowing the user to run trainings with a single command and minimal setup.
 
 Figure~\ref{fig:code-structure} shows the repository's high-level structure. The project has two main parts, the training driver (\texttt{train\_morl.py}) and the environment (\texttt{gym\_envs/envs/} folder). The simulation itself is done based on several input files: a network file, defining the intersection's geometry, a detectors file, describing the type and place of the sensors we use, and a catalogue file, providing the information on the green phases and transition sequences. These get parsed and used by the environment to instantiate a SUMO simulation. On the other side, the models also required an interface to handle in a uniform and somewhat enhanced way. Thus we decided to create an adapter layer, with one per each model, unifying the usage and adding $\varepsilon$-greedy exploration to the training. The adapters cover such operations as creating, training, acting with, saving, loading and evaluating a model, thus allowing the training driver to operate in a model-agnostic manner and simplifying model switch to a configuration change.
 
-The training leaves very detailed logs, saves checkpoints and hyperparameters, which are then used by a suite of evaluation toolsa and plotting scripts to create various useful graphics showing the model's own learning process as well as comparing it to other models/runs/seeds. The codebase also features a test suite to ensure the code working as intended and no new addition breaks its working features. 
+The training leaves very detailed logs, saves checkpoints and hyperparameters, which are then used by a suite of evaluation tools and plotting scripts to create various useful graphics showing the model's own learning process as well as comparing it to other models/runs/seeds. The codebase also features a test suite to ensure the code working as intended and no new addition breaks its working features. 
 
 
 \begin{figure}[tbp]

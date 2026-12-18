@@ -2,7 +2,7 @@
 
 \section{Mathematical Background}
 
-This section introduces the main mathematical ideas and objects forming the background of Single- and Multi-Objective Reinforcement Learning. While not being absolutely necessary for understanding and applying the methods used in this work, it provides important context to why we chose this specific approach, why this problem could not be solved with simpler methods, as well as give us terms useful in describing both problem statement and implementation.
+This section introduces the main mathematical ideas and objects forming the background of Single- and Multi-Objective Reinforcement Learning. While not being absolutely necessary for understanding and applying the methods used in this work, it provides important context to why we chose this specific approach, why this problem could not be solved with simpler methods, as well as give us terms useful in describing both problem statement and implementation. Most of the explanations and formulas on Single-Objective RL were based on Szepesvári \cite{szepesvari2010algorithms}, and for MORL the main source was Roijers and Whiteson \cite{roijers2017multi}.
 
 \subsection{Reinforcement Learning: General Framework}
 
@@ -222,6 +222,7 @@ The $\varepsilon$-greedy policy balances \emph{exploration} and \emph{exploitati
 \end{algorithm}
 
 \subsection{Deep Q-Learning}
+\label{sec:dqn}
 
 Classical tabular Q-Learning becomes extremely ineffective as the state-action spae grows. For example, scaling a grid-world from $5 \times 5$ with $4$ actions to $1000 \times 1000$ with $8$ actions results in a Q-table of size $10^6 \times 8$. In real-world applications, for example traffic light control problems, tabular methods turn infeasible.
 
@@ -266,6 +267,7 @@ where $U(\mathcal{D})$ is a uniform distribution over a replay buffer $\mathcal{
 \end{definition}
 
 \subsection{Double Deep Q-Learning}
+\label{sec:ddqn}
 
 \begin{remark}[Overestimation Bias]
 In the DQN target, the estimates $Q(x_{t+1}, a; \theta^-)$ play two roles: they \emph{select} the greedy action $\hat{a}(x_{t+1}; \theta^-)$, and they \emph{evaluate} it. Because an action is chosen precisely for having the largest estimate, errors that happen to point upward are favored: an action whose estimate is too high wins the $\arg\max$, while the same-sized downward error rules an action out. The evaluation of the selected action therefore inherits an upward bias, and the target systematically overestimates the true value \cite{hasselt2010double}. Moreover, each target contains the network's own estimate of the successor state, so the bias learned into one state's value reappears in the training labels of its predecessors and spreads through the value function instead of staying local \cite{hasselt2016deep}.
@@ -322,8 +324,6 @@ The execution of a policy can be evaluated under two primary criteria depending 
     \item \emph{Scalarized Expected Return (SER)}: the utility is applied to the expected return, $u(\mathbf{V}^\pi(x))$; used when performance is averaged over many episodes.
 \end{itemize}
 \end{definition}
-
-In traffic light control, average performance over time is typically more important than the outcome of any single realization. Hence, the SER criterion is almost universally preferred in this domain \cite{hayes2022practical}.
 
 \begin{remark}[Deterministic Stationary Policies]
 Unlike in single-objective MDPs, restricting attention to deterministic stationary policies is not automatically free of costs in the multi-objective setting: for some utility functions, optimal behavior may require stochastic mixing between policies \cite{roijers2017multi}. In this work we restrict ourselves to deterministic stationary policies, which is sufficient whenever the transition dynamics are deterministic or the utility function is linear, the case on which we focus below.
@@ -416,21 +416,25 @@ The concrete instances used in this work, Pareto-Conditioned Networks and Envelo
 
 Traffic signals assign right of way to competing vehicle flows at an
 intersection, balancing \emph{mobility} (delay, throughput, stops) against
-\emph{safety} (separating conflicting streams in time). This section
+\emph{safety} (separating conflicting streams in time) \cite{koonce2008traffic}. This section
 reviews the concepts the rest of this work builds on: control modes,
 signal groups and phases, timing rules, intergreen times, detectors, and
 performance metrics.
 
 \subsection{Control Modes}
 
-There are three main modes for signal control:
+Signal control is built on two basic modes, distinguished by whether the plan reacts to live traffic \cite{fgsv2015rilsa}:
 \begin{itemize}
-    \item \textbf{Fixed-time control} repeats a fixed phase plan with durations optimized for typical demand. It is simple and predictable, but not responsive to changes in traffic.
-    \item \textbf{Actuated control} adjusts phase durations based on live detector data. The common \emph{gap-based} variant extends green while vehicles keep arriving within a short time gap, up to a maximum green, then advances to the next phase.
-    \item \textbf{Adaptive control} optimizes continuously as demand changes. This mode includes learning-based approaches such as Reinforcement Learning.
+    \item \textbf{Fixed-time control} repeats a phase plan whose intervals
+    are fixed in duration, computed offline for typical demand
+    \cite{webster1958traffic}. It is simple and predictable, but cannot
+    respond to changes in traffic.
+    \item \textbf{Adaptive (traffic-responsive) control} instead lets
+    detector data drive the running plan, in the most advanced systems
+    re-optimizing it continuously as demand changes. Learning-based
+    approaches such as Reinforcement Learning belong to this family.
 \end{itemize}
-Fixed-time and gap-based control reappear in this thesis as baselines and
-as part of the exploration strategy (Chapter 3).
+\emph{Actuation} is a mechanism either mode can use: phase intervals are called and extended in response to vehicle detectors \cite{koonce2008traffic}. A fixed-time plan may include actuated minor phases that are served only on demand, while the rest of the plan runs unchanged; adaptive systems rely on actuation as their sensing mechanism. In the common \emph{gap-based} variant, green is extended while vehicles keep arriving within a short time gap, up to a maximum green, after which the controller advances to the next phase.
 
 \subsection{Signal Groups, Conflicts, and Phases}
 
@@ -440,8 +444,13 @@ Traffic at an intersection is organized into \textbf{movements}: flows from an i
     \item a left turn conflicts with opposing through traffic.
     \item right turns depend on the intersection layout and rules.
 \end{itemize}
-In a compatibility graph (Figure~\ref{fig:groups-phases}), a valid
-\textbf{phase} is a set of mutually compatible groups, in terms of graph theory a clique. Conflicting groups must never receive green simultaneously. In this work we call the valid phases of an intersection \emph{green states} and say they form a \emph{catalogue}.
+These are deliberately simplified rules, sufficient to introduce the
+concepts used throughout this work: full compatibility depends on
+intersection geometry, turning paths and speeds, and pedestrian and cyclist
+streams, and is laid out in detail in guidelines such as RiLSA
+\cite{fgsv2015rilsa}.
+
+In a compatibility graph (Figure~\ref{fig:groups-phases}), a valid \textbf{phase} is a set of mutually compatible groups, in terms of graph theory a clique. Conflicting groups must never receive green simultaneously. In this work we call the valid phases of an intersection \emph{green states} and say they form a \emph{catalogue}.
 
 \begin{figure}[htbp]
     \centering
@@ -478,13 +487,14 @@ In a compatibility graph (Figure~\ref{fig:groups-phases}), a valid
 
 \subsection{Timing and Phase Changes}
 
-A \textbf{phase plan} defines the order of phases and their durations. Its main parameters:
+A \textbf{phase plan} defines the order of phases and their durations \cite{luspay2012forgalomiranyitas}. Its main parameters:
 \begin{itemize}
     \item \textbf{Cycle length}: time required to complete one full sequence of phases. Longer cycles lose less time to switching but impose longer waits.
     \item \textbf{Split}: proportion of time each phase receives in the plan, usually optimized based on typical demand.
     \item \textbf{Minimum green}: each green state holds green at least this long, so vehicles can start moving safely.
     \item \textbf{Maximum green}: no phase stays green beyond this, capping the wait of the other directions.
-    \item \textbf{Intergreen times}: regulates the required clearance time between conflictin groups' green times.
+    \item \textbf{Intergreen times}: regulates the required clearance time between conflictin groups' green times.Because intergreen times depend only on the intersection geometry, they are computed once at design time and stay fixed, regardless of how demand changes.
+    \item \textbf{Intergreen matrix}: the intergreen times collected for all pairs of outgoing and incoming signal groups; the controller looks up the corresponding entry at every phase change.
 \end{itemize}
 A fixed set of \textbf{transition sequences} defines a sequence of phases required to safely bring the intersection from one main green state to another: groups losing green show \emph{yellow}, then \emph{red}. Entering groups may show \emph{red-yellow} before green. Groups that are permitted in both states keep green. When the required safety gap exceeds the yellow and red-yellow times, the remainder is an \emph{all-red} clearance interval during which all of the involved conflicting groups show red, giving the junction time to empty.
 
@@ -526,14 +536,19 @@ In phase plans intergreen times are typically organized into tables called \text
 
 \subsection{Detectors and Performance Metrics}
 
-Real controllers cannot observe vehicle positions directly; they read various sensors such as inductive loops, radar, or cameras. Loop detectors on a lane report, per interval:
+Real controllers cannot observe vehicle positions directly; they read various sensors such as inductive loops, radar, or cameras \cite{klein2006trafficdetector}. Loop detectors on a lane report, per interval:
 \begin{itemize}
     \item \textbf{Vehicle count}: vehicles crossing the detector.
     \item \textbf{Occupancy}: share of time a vehicle is staying over the detector.
     \item \textbf{Speed and time gap}: measured speeds and time since the last vehicle.
 \end{itemize}
 
-A controller is usually judged by some of these:
+A controller is judged by how it performs on standard measures of
+effectiveness, computed in practice from these detector outputs:
+control delay and level of service are the canonical ones
+\cite{trb2022hcm}, with queue length, number of stops, and fuel
+consumption as further operational measures \cite{fhwa2004signalized}.
+This work builds its objectives from the following:
 \begin{itemize}
     \item \textbf{Waiting time}: the time a vehicle spends below a small speed threshold, directly measured per vehicle.
     \item \textbf{Queue length}: vehicles waiting in line.
@@ -543,14 +558,32 @@ A controller is usually judged by some of these:
 \end{itemize}
 These points of view form the basis for the objectives and evaluation metrics of this work.
 
-\section{Connection to reinforcement learning.}
-The described concepts allow us to define the correspondence between the training environment and the intersection:
+\section{Connection to Reinforcement Learning}
+
+These concepts make the intersection a natural fit for reinforcement
+learning: the controller is an agent that repeatedly observes the state of
+traffic and decides which green state to activate next, while the
+performance metrics of the previous subsection supply the objectives. The
+same correspondence is standard in RL research on signal control:
+IntelliLight \cite{wei2018intellilight} has a DQN agent choose the next
+phase from lane-level vehicle observations, and the SUMO-RL framework
+\cite{alegre2019sumorl} packages exactly this structure as ready-made
+Gymnasium environments. Concretely, the correspondence is:
 \begin{itemize}
     \item \textbf{Actions}: select the next valid green state;
-    \item \textbf{Safety and timing rules}: intergreen times, minimum green, phase compatibility and safe transition sequences are enforced programmatically by the environment, not simply encouraged by reward penalties;
-    \item \textbf{Observations}: detector-level aggregated statistics describing the state of the environment;
-    \item \textbf{Objectives}: some of the metrics above defined numerically and combined into a reward vector.
+    \item \textbf{Safety and timing rules}: intergreen times, minimum
+    green, phase compatibility and safe transition sequences are enforced
+    programmatically by the environment, not simply encouraged by reward
+    penalties \cite{alshiekh2018safe};
+    \item \textbf{Observations}: detector-level aggregated statistics
+    describing the state of the environment;
+    \item \textbf{Objectives}: some of the metrics above defined
+    numerically and combined into a reward vector.
 \end{itemize}
+This work follows these conventions and extends them in one respect:
+where the usual formulation collapses its objectives into a single scalar
+reward, here they are kept as a reward vector, turning the MDP into the
+MOMDP.
 
 
 
